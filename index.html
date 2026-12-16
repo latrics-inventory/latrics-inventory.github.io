@@ -1,0 +1,89 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LATRICS Drone Inventory</title><link rel="icon" href="app-icon.png"><link rel="apple-touch-icon" href="app-icon.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#d9291c">
+<style>
+:root{--pri:#d9291c;--ink:#14202e;--mut:#62728a;--line:#e8ebf0}
+*{box-sizing:border-box}
+body{font:15px/1.45 "Segoe UI",system-ui,sans-serif;margin:0;background:linear-gradient(#f6f7f9,#eceff3);color:var(--ink);min-height:100vh}
+header{background:linear-gradient(120deg,#2a3340,#3d4756 60%,#5a2a2a 130%);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;box-shadow:0 6px 18px #2a334055;overflow:hidden}
+header::after{content:"";position:absolute;right:-30px;top:-30px;width:130px;height:130px;border-radius:50%;background:radial-gradient(#d9291c55,transparent 70%)}
+h1{margin:0;font-size:19px;flex:1;position:relative;z-index:1}.sub{color:#cfd5de;font-size:12px;position:relative;z-index:1}
+.fly{width:46px;height:30px;animation:hv 3.5s ease-in-out infinite;position:relative;z-index:1}@keyframes hv{50%{transform:translateY(-5px) rotate(3deg)}}.fly .r{transform-box:fill-box;transform-origin:center;animation:sp .15s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+main{padding:14px;max-width:700px;margin:auto}
+main>*{animation:up .4s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.card{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:14px;box-shadow:0 2px 12px #2a33400f;border:1px solid #fff}
+h2{font-size:14px;margin:0 0 10px;color:#2f3947;text-transform:uppercase;letter-spacing:.06em}
+.card>h2:first-child:not(:only-child){font-size:17px;text-transform:none;letter-spacing:0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}tr:last-child td{border-bottom:0}
+.k{color:var(--mut);width:40%}
+.b{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;background:#e8ebf0}.bad{background:#fbd5d5;color:#8a1212}.ok{background:#d6f1de;color:#146c2e}.warn{background:#ffecc4;color:#8a5600}
+input,select,textarea,button{font:inherit;padding:10px 11px;margin:3px 0;width:100%;border:1px solid #cfd5de;border-radius:11px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 3px #d9291c22}
+button{background:linear-gradient(135deg,#d9291c,#ef4a3d);color:#fff;border:0;font-weight:600;cursor:pointer;box-shadow:0 4px 12px #d9291c44;transition:transform .15s}button:active{transform:scale(.98)}
+button.l{background:#fff;color:#fff;background:#ffffff1f;border:1px solid #ffffff55;box-shadow:none;width:auto;padding:6px 12px;font-size:13px;position:relative;z-index:1}
+label.c{display:flex;gap:8px;align-items:center}label.c input{width:auto}a{color:var(--pri)}img.p{max-width:100%;max-height:120px;border-radius:10px}
+.live{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1b8a3e;margin-right:4px;animation:pl 1.6s infinite}@keyframes pl{50%{opacity:.25}}
+.foot{text-align:center;color:#8a94a5;font-size:11px;letter-spacing:1px;padding:6px 0 22px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<header><h1><img src="app-logo.png" alt="Drone Inventory" style="height:34px;background:#fff;border-radius:8px;padding:3px 8px;vertical-align:middle"></h1><svg class="fly" viewBox="0 0 60 40" fill="none"><g stroke="#ffd9d5" stroke-width="2.4" stroke-linecap="round"><path d="M16 12l9 8M44 12l-9 8M16 30l9-8M44 30l-9-8"/></g><rect x="24" y="16" width="12" height="9" rx="4" fill="#fff"/><g fill="#ff8a80"><ellipse class="r" cx="13" cy="10" rx="9" ry="2.2"/><ellipse class="r" cx="47" cy="10" rx="9" ry="2.2"/><ellipse class="r" cx="13" cy="32" rx="9" ry="2.2"/><ellipse class="r" cx="47" cy="32" rx="9" ry="2.2"/></g></svg><span id="who" class="sub"></span><button class="l" id="lg">Staff login</button></header>
+<main id="m">Loading…</main>
+<div class="foot">LATRICS &middot; BUILDING BETTER TOMORROW</div>
+<script src="config.js"></script><script src="cloud.js"></script>
+<script>
+if(!location.hash)location.replace('portal.html');
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ROLE=null;
+const KINDS={flight:'Flight',out:'Taken outside',in:'Returned',service:'Service',delivery:'Delivered to client',handover:'Handover',damage:'Damage / missing',cycle:'Charge cycle',inspection:'Inspection',note:'Note'};
+const stats=(a,logs)=>{const fl=logs.filter(l=>l.kind==='flight');return{fl:fl.length,h:Math.round(fl.reduce((s,l)=>s+(parseFloat(l.hours)||0),0)*100)/100,out:logs.filter(l=>l.kind==='out').length,cr:fl.filter(l=>l.crashed).length,cy:(parseInt(a.baseCycles)||0)+logs.filter(l=>l.kind==='cycle').length}};
+const rows=a=>[['Type',a.type],['Category',a.category],['UIN',a.uin],['Serial No',a.serial],['Model',a.model],['Owner / Client',a.owner],['Location',a.location],['Date',a.date],['Specs',a.extra],['Qty',a.qty],['Notes',a.notes]].filter(x=>x[1]).map(x=>`<tr><td class=k>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
+async function load(){
+  const m=$('#m'),h=location.hash.match(/^#\/([ap])\/([\w-]+)$/);
+  if(!h){m.innerHTML='<div class=card>Scan a QR code to see details.</div>';return}
+  try{
+    if(h[1]==='p'){
+      const R=await Cloud.rpc('qr_project',{p_id:h[2]}),p=R.project; if(!p){m.innerHTML='<div class=card>Project not found</div>';return}
+      const as=R.related;
+      m.innerHTML=`<div class=card><h2>${esc(p.data.name)}</h2><table>${[['Client',p.data.client],['Start',p.data.start],['End',p.data.end],['Payload',p.data.payload],['Batteries',p.data.batteries],['Notes',p.data.notes]].filter(x=>x[1]).map(x=>`<tr><td class=k>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')}</table></div>
+<div class=card><h2>Allocated assets (${as.length})</h2>${as.map(a=>`<p><a href="#/a/${a.id}">${esc(a.data.name)}</a> <span class=b>${esc(a.data.type)}</span></p>`).join('')||'None'}</div>`;return}
+    const R=await Cloud.rpc('qr_asset',{p_id:h[2]}),a=R.asset; if(!a){m.innerHTML='<div class=card>Asset not found</div>';return}
+    const A=a.data,all=R.logs.map(r=>({...r.data,by:r.by,at:r.at})),logs=[...all].reverse().slice(0,40);
+    const s=stats(A,all);
+    let o=`<div class=card><h2>${esc(A.name)} ${A.status?`<span class="b ${A.status==='Available'?'ok':/Damaged|Lost/.test(A.status)?'bad':'warn'}">${esc(A.status)}</span>`:''}</h2><table>${rows(A)}`;
+    if(A.type==='drone')o+=`<tr><td class=k>Flights / Hours</td><td>${s.fl} / ${s.h} h</td></tr><tr><td class=k>Last flight</td><td>${esc(all.filter(l=>l.kind==='flight').reduce((m,l)=>(l.ts||'')>m?(l.ts||''):m,'').slice(0,10)||'-')}</td></tr><tr><td class=k>Times outside</td><td>${s.out}</td></tr><tr><td class=k>Crashes</td><td>${s.cr}</td></tr>`;
+    if(A.type==='battery'){const cy=all.filter(l=>l.kind==='cycle'),last=cy.reduce((m,l)=>(l.ts||'')>m?(l.ts||''):m,''),by={};cy.forEach(l=>{const m=/\bon (.+)$/.exec(l.notes||'');if(m)by[m[1].trim()]=(by[m[1].trim()]||0)+1});o+=`<tr><td class=k>Cycle count</td><td>${s.cy}</td></tr><tr><td class=k>Last used</td><td>${last?esc(last.slice(0,10)):'-'}</td></tr><tr><td class=k>Used with drone</td><td>${Object.entries(by).sort((x,y)=>y[1]-x[1]).map(([n,c])=>esc(n)+' ('+c+')').join(', ')||'-'}</td></tr>`}
+    o+='</table></div>';
+    if(A.type==='box'){const items=R.related;
+      o+=`<div class=card><h2>Box contents (${items.length})</h2>${items.map(i=>`<p><a href="#/a/${i.id}">${esc(i.data.name)}</a> <span class=b>${esc(i.data.type)}</span> ${i.data.status?`<span class=b>${esc(i.data.status)}</span>`:''}</p>`).join('')}</div>`}
+    if((A.checklist||[]).length)o+=`<div class=card><h2>Checklist</h2><table>${A.checklist.map(c=>`<tr><td>${esc(c.name)}</td><td><span class="b ${c.state==='ok'?'ok':c.state==='pending'?'':'bad'}">${esc(c.state)}</span> ${esc(c.note||'')} ${c.photo?`<br><a href="${esc(c.photo)}" target=_blank><img class=p src="${esc(c.photo)}"></a>`:''}</td></tr>`).join('')}</table></div>`;
+    if(ROLE==='admin'||ROLE==='site'){
+      const kinds=A.type==='battery'?['cycle','damage','note']:A.type==='box'?['out','in','damage','note']:['flight','out','in','service','delivery','damage','note'];
+      o+=`<div class=card><h2>Add entry</h2><form id=f><select name=kind>${kinds.map(k=>`<option value=${k}>${KINDS[k]}</option>`).join('')}</select>
+<input name=hours placeholder="Flight hours (e.g. 0.5)" inputmode=decimal><input name=location placeholder="Place / site"><input name=pilot placeholder="Pilot / person">
+<label class=c><input type=checkbox name=crashed> Crashed</label><textarea name=notes placeholder="Notes: missing / damaged items, details" rows=2></textarea><button>Save</button></form></div>`}
+    else o+=`<div class=card style="font-size:13px;color:#667">View only. Site staff: tap “Staff login” (top right) to add entries.</div>`;
+    o+=`<div class=card><h2>History</h2><table>${logs.map(l=>`<tr><td>${esc((l.ts||'').replace('T',' ').slice(0,16))}</td><td><b>${KINDS[l.kind]||esc(l.kind)}</b> ${l.hours?l.hours+' h ':''}${esc(l.location||'')} ${esc(l.pilot||'')} ${l.crashed?'<span class="b bad">CRASHED</span>':''} ${l.severity?`<span class="b ${/High|Critical/.test(l.severity)?'bad':'warn'}">${esc(l.severity)}</span>`:''} ${esc(l.notes||'')}<br><small style="color:#889">${esc(l.by||'')}</small></td></tr>`).join('')||'<tr><td>No history yet</td></tr>'}</table></div>`;
+    o+=`<div class=card><button id=dl>⬇ Download Excel (CSV)</button></div>`;
+    m.innerHTML=o+`<p class=sub style="text-align:center;margin:6px 0"><span class=live></span> Live data &middot; updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})} &middot; refreshes automatically</p>`;
+    $('#dl').onclick=()=>{
+      const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"', all=R.logs.map(x=>({data:x.data,created_by:x.by}));
+      const r=[['Name',A.name],['Type',A.type],['Category',A.category],['UIN',A.uin],['Serial',A.serial],['Model',A.model],['Client',A.owner],['Status',A.status],['Flights',s.fl],['Flight hours',s.h],['Times outside',s.out],['Crashes',s.cr],['Charge cycles',s.cy],[],
+        ['When','Entry','Hours','Place','Pilot','Crashed','Notes','Added by'],...all.map(x=>[x.data.ts,KINDS[x.data.kind]||x.data.kind,x.data.hours,x.data.location,x.data.pilot,x.data.crashed?'Yes':'',x.data.notes,x.created_by]),
+        [],['Checklist item','Condition','Note'],...(A.checklist||[]).map(c=>[c.name,c.state,c.note])];
+      const blob=new Blob(['﻿'+r.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv'}),u=document.createElement('a');
+      u.href=URL.createObjectURL(blob);u.download=(A.name||'asset').replace(/[^\w-]+/g,'_')+'.csv';u.click()};
+    const f=$('#f'); if(f)f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),l={id:crypto.randomUUID().replace(/-/g,'').slice(0,16),ts:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16),via:'phone',crashed:!!fd.get('crashed')};
+      for(const k of['kind','hours','location','pilot','notes'])if(fd.get(k))l[k]=String(fd.get(k)).slice(0,500);
+      try{await Cloud.upsert('logs',{id:l.id,asset_id:a.id,data:l,created_by:Cloud.email()});load()}catch(er){alert(er.message)}};
+  }catch(e){m.innerHTML='<div class=card>Could not load: '+esc(e.message)+'</div>'}
+}
+async function init(){
+  Cloud.init({url:CONFIG.url,key:CONFIG.key}); ROLE=await Cloud.role();
+  $('#who').textContent=Cloud.email()?Cloud.email()+(ROLE?' ('+ROLE+')':''):'';
+  $('#lg').textContent=Cloud.loggedIn()?'Log out':'Staff login';
+  $('#lg').onclick=async()=>{ if(Cloud.loggedIn()){Cloud.signOut();init();return}
+    const e=prompt('Staff email'); if(!e)return; const p=prompt('Password'); if(!p)return;
+    try{await Cloud.signIn(e,p);init()}catch(er){alert(er.message)}};
+  load(); if(!window._lv)window._lv=setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;load()},30000);
+}
+window.onhashchange=load; init();
+</script></body></html>
