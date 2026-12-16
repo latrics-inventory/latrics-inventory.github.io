@@ -46,7 +46,7 @@ async function load(){
       m.innerHTML=`<div class=card><h2>${esc(p.data.name)}</h2><table>${[['Client',p.data.client],['Start',p.data.start],['End',p.data.end],['Payload',p.data.payload],['Batteries',p.data.batteries],['Notes',p.data.notes]].filter(x=>x[1]).map(x=>`<tr><td class=k>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('')}</table></div>
 <div class=card><h2>Allocated assets (${as.length})</h2>${as.map(a=>`<p><a href="#/a/${a.id}">${esc(a.data.name)}</a> <span class=b>${esc(a.data.type)}</span></p>`).join('')||'None'}</div>`;return}
     const R=await Cloud.rpc('qr_asset',{p_id:h[2]}),a=R.asset; if(!a){m.innerHTML='<div class=card>Asset not found</div>';return}
-    const A=a.data,all=R.logs.map(r=>({...r.data,by:r.by,at:r.at})),logs=[...all].reverse().slice(0,40);
+    const A=a.data,all=R.logs.map(r=>({...r.data,by:"",at:r.at})),logs=[...all].reverse().slice(0,40);
     const s=stats(A,all);
     let o=`<div class=card><h2>${esc(A.name)} ${A.status?`<span class="b ${A.status==='Available'?'ok':/Damaged|Lost/.test(A.status)?'bad':'warn'}">${esc(A.status)}</span>`:''}</h2><table>${rows(A)}`;
     if(A.type==='drone')o+=`<tr><td class=k>Flights / Hours</td><td>${s.fl} / ${s.h} h</td></tr><tr><td class=k>Last flight</td><td>${esc(all.filter(l=>l.kind==='flight').reduce((m,l)=>(l.ts||'')>m?(l.ts||''):m,'').slice(0,10)||'-')}</td></tr><tr><td class=k>Times outside</td><td>${s.out}</td></tr><tr><td class=k>Crashes</td><td>${s.cr}</td></tr>`;
@@ -65,7 +65,7 @@ async function load(){
     o+=`<div class=card><button id=dl>⬇ Download Excel (CSV)</button></div>`;
     m.innerHTML=o+`<p class=sub style="text-align:center;margin:6px 0"><span class=live></span> Live data &middot; updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})} &middot; refreshes automatically</p>`;
     $('#dl').onclick=()=>{
-      const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"', all=R.logs.map(x=>({data:x.data,created_by:x.by}));
+      const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"', all=R.logs.map(x=>({data:x.data,created_by:""}));
       const r=[['Name',A.name],['Type',A.type],['Category',A.category],['UIN',A.uin],['Serial',A.serial],['Model',A.model],['Client',A.owner],['Status',A.status],['Flights',s.fl],['Flight hours',s.h],['Times outside',s.out],['Crashes',s.cr],['Charge cycles',s.cy],[],
         ['When','Entry','Hours','Place','Pilot','Crashed','Notes','Added by'],...all.map(x=>[x.data.ts,KINDS[x.data.kind]||x.data.kind,x.data.hours,x.data.location,x.data.pilot,x.data.crashed?'Yes':'',x.data.notes,x.created_by]),
         [],['Checklist item','Condition','Note'],...(A.checklist||[]).map(c=>[c.name,c.state,c.note])];
