@@ -55,12 +55,13 @@ async function load(){
     if(A.type==='box'){const items=R.related;
       o+=`<div class=card><h2>Box contents (${items.length})</h2>${items.map(i=>`<p><a href="#/a/${i.id}">${esc(i.data.name)}</a> <span class=b>${esc(i.data.type)}</span> ${i.data.status?`<span class=b>${esc(i.data.status)}</span>`:''}</p>`).join('')}</div>`}
     if((A.checklist||[]).length)o+=`<div class=card><h2>Checklist</h2><table>${A.checklist.map(c=>`<tr><td>${esc(c.name)}</td><td><span class="b ${c.state==='ok'?'ok':c.state==='pending'?'':'bad'}">${esc(c.state)}</span> ${esc(c.note||'')} ${c.photo?`<br><a href="${esc(c.photo)}" target=_blank><img class=p src="${esc(c.photo)}"></a>`:''}</td></tr>`).join('')}</table></div>`;
-    if(ROLE==='admin'||ROLE==='site'){
-      const kinds=A.type==='battery'?['cycle','damage','note']:A.type==='box'?['out','in','damage','note']:['flight','out','in','service','delivery','damage','note'];
+    let W=true; if(ROLE==='site'){try{W=(await Cloud.get('work_access','?select=id&closed_at=is.null&asset_id=eq.'+encodeURIComponent(a.id))).length>0}catch(x){W=true}}
+    if(ROLE==='admin'||(ROLE==='site'&&W)){
+      const kinds=A.type==='battery'?['cycle','out','in','damage','note']:A.type==='box'?['out','in','damage','note']:['flight','out','in','service','delivery','damage','note'];
       o+=`<div class=card><h2>Add entry</h2><form id=f><select name=kind>${kinds.map(k=>`<option value=${k}>${KINDS[k]}</option>`).join('')}</select>
 <input name=hours placeholder="Flight hours (e.g. 0.5)" inputmode=decimal><input name=location placeholder="Place / site"><input name=pilot placeholder="Pilot / person">
 <label class=c><input type=checkbox name=crashed> Crashed</label><textarea name=notes placeholder="Notes: missing / damaged items, details" rows=2></textarea><button>Save</button></form></div>`}
-    else o+=`<div class=card style="font-size:13px;color:#667">${Cloud.loggedIn()?'Your account is not approved yet. <a href="portal.html">Send or check your access request</a>':'View only. Staff: tap “Staff login” (top right) to add entries.'}</div>`;
+    else o+=`<div class=card style="font-size:13px;color:#667">${ROLE==='site'?'View only. You do not have work access to this item. Ask your admin.':ROLE==='client'?'View only.':Cloud.loggedIn()?'Your account is not approved yet. <a href="portal.html">Send or check your access request</a>':'View only. Staff: tap “Staff login” (top right) to add entries.'}</div>`;
     o+=`<div class=card><h2>History</h2><table>${logs.map(l=>`<tr><td>${esc((l.ts||'').replace('T',' ').slice(0,16))}</td><td><b>${KINDS[l.kind]||esc(l.kind)}</b> ${l.hours?l.hours+' h ':''}${esc(l.location||'')} ${esc(l.pilot||'')} ${l.crashed?'<span class="b bad">CRASHED</span>':''} ${l.severity?`<span class="b ${/High|Critical/.test(l.severity)?'bad':'warn'}">${esc(l.severity)}</span>`:''} ${esc(l.notes||'')}<br><small style="color:#889">${esc(l.by||'')}</small></td></tr>`).join('')||'<tr><td>No history yet</td></tr>'}</table></div>`;
     o+=`<div class=card><button id=dl>⬇ Download Excel (CSV)</button></div>`;
     m.innerHTML=o+`<p class=sub style="text-align:center;margin:6px 0"><span class=live></span> Live data &middot; updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})} &middot; refreshes automatically</p>`;

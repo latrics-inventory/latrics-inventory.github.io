@@ -11,6 +11,7 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch { return null
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const cfgGet = () => { try { return JSON.parse(lsGet('di_cfg')) || {}; } catch { return {}; } };
 let ROLE = null;
+let MYWORK = null, WORK = null;
 let MYGROUPS = [], REQUESTS = [];
 const stripLogs = a => { const { logs, ...rest } = a; return rest; };
 const LOCAL = {
@@ -137,16 +138,23 @@ function render() {
   if (!same) document.querySelectorAll('.stat b[data-n]').forEach(b => { const t = parseFloat(b.dataset.n); if (!isFinite(t) || t === 0 || window.matchMedia('(prefers-reduced-motion:reduce)').matches) return; const dec = (b.dataset.n.split('.')[1] || '').length, t0 = performance.now(); (function f(now) { const k = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - k, 3); b.textContent = (t * e).toFixed(dec); if (k < 1) requestAnimationFrame(f); else b.textContent = b.dataset.n; })(t0); });
 }
 // Non-admins: read-only view. 'site' people may add history entries; 'client' people only view.
-function chkZone() { return ROLE === 'site' && (view.page === 'checks' || (view.id && (A(view.id) || {}).type === 'checklist')); }
+function chkZone() { if (ROLE !== 'site') return false; const a = view.id ? A(view.id) : null; if (a && a.type === 'checklist') return canWork(a.linked); return view.page === 'checks' && !view.id; }
 function applyRole() {
   if (ROLE === 'admin') return;
-  if (chkZone()) { document.querySelectorAll('#main [data-del],#main [data-delproj]').forEach(b => b.style.display = 'none'); return; }   // team members can fill checklists (not delete them)
+  if (chkZone()) { document.querySelectorAll('#main [data-del],#main [data-delproj]').forEach(b => b.style.display = 'none'); if (MYWORK && !view.id) document.querySelectorAll('#main [data-chk^="new:"]').forEach(b => b.style.display = 'none'); return; }   // team members can fill checklists (not delete them)
   const keep = '[data-chk="newfor"],[data-pilot],[data-pl],[data-nav],[data-back],[data-tab],[data-open],[data-csv],[data-report],[data-qr-pdf],[data-seen],[data-helppdf],[data-proj],[data-log-add],[data-log-photo],[data-rep="storage-csv"],[data-rep="stock-csv"]';
   document.querySelectorAll('#main button').forEach(b => { if (!b.matches(keep)) b.style.display = 'none'; });
   if (ROLE !== 'site') document.querySelectorAll('#logform').forEach(f => f.style.display = 'none');
   document.querySelectorAll('#main input,#main select,#main textarea').forEach(el => {
     if (el.closest('#logform') || ['q', 'cat', 'stf', 'grpf'].includes(el.id)) return; el.disabled = true;
   });
+  const cur = ROLE === 'site' && MYWORK && view.id && view.page !== 'projects' ? A(view.id) : null;
+  if (cur && cur.type !== 'checklist') {
+    const ok = canWork(cur.id);
+    if (!ok) document.querySelectorAll('#main #logform,#main [data-chk="newfor"]').forEach(e => e.style.display = 'none');
+    const bar = document.querySelector('#main .tabs');
+    if (bar && !document.getElementById('wk_note')) bar.insertAdjacentHTML('beforebegin', '<p id="wk_note" class="muted">' + (ok ? 'You have work access to this item. It ends when you add a <b>Returned</b> entry.' : 'View only. Ask your admin for work access to add entries.') + '</p>');
+  }
 }
 // ---------- team & clients (admin) ----------
 let STAFF = [];
@@ -154,8 +162,24 @@ async function loadStaff() {
   if (ROLE === 'admin') {
     STAFF = (await Cloud.get('staff', '?select=email,role,groups&order=email')) || [];
     try { REQUESTS = (await Cloud.get('access_requests', '?select=email,name,team&order=created_at')) || []; } catch { REQUESTS = null; }
-  } else { const r = (await Cloud.get('staff', '?select=groups')) || []; if (r.length) MYGROUPS = r[0].groups || []; }
+    try { WORK = (await Cloud.get('work_access', '?select=id,email,asset_id,given_at&closed_at=is.null&order=given_at')) || []; } catch { WORK = null; }
+  } else { const r = (await Cloud.get('staff', '?select=groups')) || []; if (r.length) MYGROUPS = r[0].groups || [];
+    try { MYWORK = new Set(((await Cloud.get('work_access', '?select=asset_id&closed_at=is.null')) || []).map(w => w.asset_id)); } catch { MYWORK = null; } }
 }
+const canWork = id => ROLE === 'admin' || !MYWORK || MYWORK.has(id);
+function workCard() {
+  if (!WORK) return '<div class="card"><b>Work access is not set up yet.</b><p class="muted">Run sql/update_work_access.sql once in Supabase &gt; SQL Editor.</p></div>';
+  const people = STAFF.filter(s => s.role === 'site');
+  const items = S.assets.filter(a => a.type !== 'checklist' && a.type !== 'stock').sort((x, y) => (x.type + x.name).localeCompare(y.type + y.name));
+  const types = [...new Set(items.map(a => a.type))];
+  const nameOf = id => (S.assets.find(a => a.id === id) || {}).name || id;
+  return `<div class="card"><h3 style="margin-top:0">Give work access</h3><p class="muted">The person can add entries only for the items you tick. Everything else is view only. Access to an item ends when a <b>Returned</b> entry is saved for it.</p>
+<div class="form" style="grid-template-columns:1fr"><div><label>Person</label><select id="wk_who">${people.map(s => `<option>${esc(s.email)}</option>`).join('') || '<option value="">Add or approve a team member first</option>'}</select></div></div>
+${types.map(t => `<details><summary><b>${esc((TYPES[t] || {}).label || t)}</b> (${items.filter(a => a.type === t).length})</summary><p><label><input type="checkbox" style="width:auto" data-wkall="${t}"> Select all</label></p>${items.filter(a => a.type === t).map(a => `<label style="display:block"><input type="checkbox" style="width:auto" data-wk="${a.id}" data-wkt="${t}"> ${esc(a.name)}</label>`).join('')}</details>`).join('')}
+<div class="bar"><button class="p" data-team="give">Give access</button></div></div>
+<div class="card"><h3 style="margin-top:0">Open work access (${WORK.length})</h3><table><tr><th>Person</th><th>Item</th><th>Given</th><th></th></tr>${WORK.map((w, i) => `<tr><td>${esc(w.email)}</td><td>${esc(nameOf(w.asset_id))}</td><td>${esc((w.given_at || '').slice(0, 10))}</td><td><button class="s d" data-team="end:${i}">Stop</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nobody has open access</td></tr>'}</table></div>`;
+}
+document.addEventListener('change', e => { const t = e.target.dataset && e.target.dataset.wkall; if (t) document.querySelectorAll('[data-wkt="' + t + '"]').forEach(c => c.checked = e.target.checked); });
 function requestCard(roleSel) {
   if (!REQUESTS) return '<div class="card"><b>Access requests are not set up yet.</b><p class="muted">Run sql/update_access_requests.sql once in Supabase &gt; SQL Editor.</p></div>';
   return `<div class="card"><div class="bar"><b>Waiting for your approval (${REQUESTS.length})</b> <button class="s" data-team="ref">Refresh</button></div><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Group</th><th></th></tr>
@@ -190,6 +214,7 @@ function team() {
 <div class="card"><p>1. Add the person below (email + which <b>group</b> they can see). 2. Ask them to open <b>${esc(S.base)}/portal.html</b>, choose <b>Create account</b> with the same email, then log in. Until you add them they see nothing. They only ever see items whose <b>Group</b> matches theirs.</p>
 <datalist id="grps">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
 ${requestCard(roleSel)}
+${workCard()}
 <div class="card">
 <div class="form"><div><label>Email</label><input id="t_email" type="email" placeholder="person@example.com"></div><div><label>Role</label>${roleSel('site', 'id="t_role"')}</div>
 <div><label>Groups (comma separated)</label><input id="t_groups" list="grps" placeholder="Team Ravi, Client Sample Infra"></div><div><label>&nbsp;</label><button class="p" data-team="add">Add person</button></div></div></div>
@@ -213,6 +238,15 @@ async function teamAction(spec) {
     await Cloud.delBy('access_requests', 'email', r.email);
   }
   if (k === 'no') { if (!confirm('Reject the request from ' + REQUESTS[+i].email + '?')) return; await Cloud.delBy('access_requests', 'email', REQUESTS[+i].email); }
+  if (k === 'give') {
+    const email = ($('#wk_who').value || '').toLowerCase(), ids = [...document.querySelectorAll('[data-wk]:checked')].map(c => c.dataset.wk);
+    if (!email) return alert('Choose a person.');
+    if (!ids.length) return alert('Tick at least one item.');
+    const have = new Set((WORK || []).filter(w => w.email === email).map(w => w.asset_id));
+    for (const asset_id of ids) if (!have.has(asset_id)) await Cloud.insert('work_access', { email, asset_id });
+    alert('Access given.');
+  }
+  if (k === 'end') { const w = WORK[+i]; if (!confirm('Stop access for ' + w.email + '?')) return; await Cloud.delBy('work_access', 'id', w.id); }
   if (k === 'save') { const s = STAFF[+i]; await Cloud.upsert('staff', { email: s.email, role: document.querySelector(`[data-trole="${i}"]`).value, groups: parseGroups(document.querySelector(`[data-tgroups="${i}"]`).value) }); }
   if (k === 'del') { if (!confirm('Remove ' + STAFF[+i].email + '? They will lose access.')) return; await Cloud.delBy('staff', 'email', STAFF[+i].email); }
   await loadStaff(); render();
@@ -327,7 +361,7 @@ ${c.map((x, i) => `<tr><td><input data-ck="${i}:name" value="${esc(x.name)}"></t
 const KINDS = { flight: 'Flight', out: 'Taken outside', in: 'Returned', service: 'Service', delivery: 'Delivered to client', handover: 'Handover', damage: 'Damage / missing', cycle: 'Battery charge cycle', inspection: 'Inspection', note: 'Note', stockin: 'Stock added', stockout: 'Stock used / removed' };
 let PENDING_PHOTO = '';
 function tabLogs(a) {
-  const kinds = a.type === 'stock' ? ['note'] : a.type === 'battery' ? ['cycle', 'damage', 'note'] : a.type === 'drone' ? ['flight', 'out', 'in', 'service', 'delivery', 'handover', 'damage', 'note'] : ['out', 'in', 'service', 'damage', 'note'];
+  const kinds = a.type === 'stock' ? ['note'] : a.type === 'battery' ? ['cycle', 'out', 'in', 'damage', 'note'] : a.type === 'drone' ? ['flight', 'out', 'in', 'service', 'delivery', 'handover', 'damage', 'note'] : ['out', 'in', 'service', 'damage', 'note'];
   const logs = [...(a.logs || [])].reverse();
   const fno = {}; let fn = 0, cum = 0;
   [...(a.logs || [])].sort((x, y) => (x.ts || '').localeCompare(y.ts || '')).forEach(l => { if (l.kind === 'flight') { fn++; cum += parseFloat(l.hours) || 0; fno[l.id] = { n: fn, cum: cum.toFixed(2) }; } });
@@ -1294,7 +1328,7 @@ document.addEventListener('click', async e => {
     const g = i => $('#l_' + i).value.trim(), kind = g('kind');
     const l = { id: await call('uid'), ts: g('ts') || now(), kind, hours: g('hours'), location: g('location'), pilot: g('pilot'), project: g('project'), crashed: $('#l_crashed').checked, severity: g('sev'), notes: g('notes') };
     if (PENDING_PHOTO) { l.photo = PENDING_PHOTO; PENDING_PHOTO = ''; }
-    await call('addLog', [a, l]); await reload();
+    await call('addLog', [a, l]); await reload(); await loadStaff(); render();
   }
   else if (d.logDel) { await call('delLog', d.logDel); await reload(); }
   else if (d.fileAdd) return addFilesTo(a);
