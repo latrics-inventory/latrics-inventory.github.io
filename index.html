@@ -81,9 +81,39 @@ async function init(){
   $('#who').textContent=Cloud.email()?Cloud.email()+(ROLE?' ('+ROLE+')':''):'';
   $('#lg').textContent=Cloud.loggedIn()?'Log out':'Staff login';
   $('#lg').onclick=async()=>{ if(Cloud.loggedIn()){Cloud.signOut();init();return}
-    const e=prompt('Staff email'); if(!e)return; const p=prompt('Password'); if(!p)return;
-    try{await Cloud.signIn(e,p);init()}catch(er){alert(er.message)}};
+    loginBox()};
   load(); if(!window._lv)window._lv=setInterval(()=>{const a=document.activeElement;if(document.hidden||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;load()},30000);
+}
+function loginBox(){
+  if($('#lb'))return;
+  const d=document.createElement('div');d.id='lb';
+  d.style.cssText='position:fixed;inset:0;background:#14202ecc;z-index:20;overflow:auto;padding:16px';
+  d.innerHTML=`<form class=card style="max-width:420px;margin:40px auto" novalidate><h2>Staff login</h2>
+<input id=le type=email placeholder="Your email" autocomplete=username autocapitalize=none>
+<input id=lp type=password placeholder="Password" autocomplete=current-password>
+<label class=c><input type=checkbox id=ls> Show password</label>
+<p id=lm role=alert style="color:#8a1212;margin:6px 0"></p>
+<button>Log in</button>
+<button type=button id=ln style="background:#2f3947">Create account (first time)</button>
+<button type=button id=lx style="background:#e8ebf0;color:#14202e;box-shadow:none">Cancel</button>
+<p style="font-size:12px;color:#667">First time? Use the email your admin added, make your own password (6 or more characters), then tap Create account.</p></form>`;
+  document.body.appendChild(d);
+  const msg=t=>$('#lm').textContent=t;
+  const go=async isNew=>{
+    const e=$('#le').value.trim().toLowerCase(),p=$('#lp').value;
+    if(!/^\S+@\S+\.\S+$/.test(e)||!p)return msg('Type your email and password.');
+    if(isNew&&p.length<6)return msg('Password needs 6 or more characters.');
+    msg('Please wait…');
+    try{
+      if(isNew){if(!await Cloud.signUp(e,p))return msg('Check your email and tap the confirmation link, then tap Log in. If no email comes, you may already have an account.')}
+      else await Cloud.signIn(e,p);
+      d.remove();init();
+    }catch(er){msg(/invalid login/i.test(er.message)?'Wrong email or password. First time? Tap Create account.':/already registered/i.test(er.message)?'This email already has an account. Tap Log in, or ask your admin to reset it.':er.message)}};
+  d.querySelector('form').onsubmit=ev=>{ev.preventDefault();go(false)};
+  $('#ln').onclick=()=>go(true);
+  $('#lx').onclick=()=>d.remove();
+  $('#ls').onchange=ev=>$('#lp').type=ev.target.checked?'text':'password';
+  $('#le').focus();
 }
 window.onhashchange=load; init();
 </script></body></html>
