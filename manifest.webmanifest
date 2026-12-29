@@ -1,6 +1,6 @@
 {
- "name": "LATRICS Drone Inventory",
- "short_name": "Drone Inventory",
+ "name": "LATRICS Asset Tracker",
+ "short_name": "Asset Tracker",
  "start_url": "./portal.html",
  "display": "standalone",
  "background_color": "#f6f7f9",

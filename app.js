@@ -57,16 +57,18 @@ const STATUSES = ['Available', 'In use', 'Allocated', 'Under service', 'Damaged'
 const TYPES = {
   drone: { label: 'Drone', page: 'drones' }, battery: { label: 'Battery', page: 'batteries' },
   sensor: { label: 'Sensor / Camera', page: 'sensors' }, dgps: { label: 'DGPS equipment', page: 'sensors' },
+  laptop: { label: 'Laptop / PC', page: 'laptops' },
   box: { label: 'Drone Box (QR)', page: 'boxes' }, case: { label: 'Equipment case / box', page: 'others' },
   gcp: { label: 'Mats / GCP', page: 'others' }, storage: { label: 'Hard disk / SSD', page: 'storage' }, stock: { label: 'Stock item', page: 'stock' }, checklist: { label: 'Checklist', page: 'checks' },
   bag: { label: 'Bag', page: 'others' }, survey: { label: 'General survey equipment', page: 'others' }, other: { label: 'Other', page: 'others' }
 };
-const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
-const PAGE_TYPES = { drones: ['drone'], batteries: ['battery'], sensors: ['sensor', 'dgps'], storage: ['storage'], stock: ['stock'], others: ['case', 'gcp', 'bag', 'survey', 'other'], boxes: ['box'] };
+const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['laptops', 'Laptops & PCs'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
+const PAGE_TYPES = { drones: ['drone'], batteries: ['battery'], sensors: ['sensor', 'dgps'], storage: ['storage'], laptops: ['laptop'], stock: ['stock'], others: ['case', 'gcp', 'bag', 'survey', 'other'], boxes: ['box'] };
 const STORAGE_STATUS = ['Active', 'In use', 'Spare', 'Available', 'Under service', 'Damaged', 'Lost'];
 const STORAGE_KINDS = ['HDD', 'SSD', 'NVMe', 'Pen drive', 'Memory card', 'Other'];
 const STOCK_CATS = ['Electronics', 'PCB Board', 'Frame', '3D print Parts', 'Connectors', 'Screws', 'Wires & Cables', 'Other'];
 const CHECK = {
+  laptop: ['Body / screen', 'Keyboard & touchpad', 'Charger', 'Battery', 'Bag', 'Mouse', 'Ports', 'Data backed up'],
   drone: ['Airframe / body', 'Propellers', 'Motors', 'Gimbal & camera', 'Remote controller', 'Flight batteries', 'Charger', 'Landing gear', 'SD card', 'GPS module', 'Carrying case', 'Manuals / documents'],
   battery: ['Body (no swelling)', 'Connector', 'Label / ID'], sensor: ['Sensor body', 'Lens / cap', 'Cables', 'Mount', 'Case'],
   dgps: ['Base unit', 'Rover unit', 'Antenna', 'Tripod / pole', 'Cables', 'Battery', 'Case']
@@ -75,6 +77,7 @@ const F = (k, l, t = 'text', o) => ({ k, l, t, o });
 const GRP = F('group', 'Group – client or team (only they can see this)');
 const COMMON_END = [GRP, F('status', 'Status', 'select', STATUSES), F('location', 'Current location'), F('notes', 'Notes', 'area')];
 const FIELDS = {
+  laptop: [F('name', 'Asset ID / name'), F('pcType', 'Type', 'select', ['Laptop', 'Desktop PC', 'Tablet', 'Monitor', 'Other']), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
   drone: [F('name', 'Drone name'), F('category', 'Drone type', 'select', ['Inhouse', 'Client', 'Operational']), F('uin', 'UIN'), F('serial', 'Serial No'), F('model', 'Model'), F('owner', 'Client / owner'), F('date', 'Purchase / handover date', 'date'), F('extra', 'Payload / specs'), F('svcHours', 'Service every (flight hours)', 'number'), F('svcDays', 'Service every (days)', 'number'), F('uinExp', 'UIN / registration valid until', 'date'), F('insExp', 'Insurance valid until', 'date'), F('permExp', 'Flight permission valid until', 'date'), ...COMMON_END],
   battery: [F('name', 'Battery ID / name'), F('serial', 'Serial No'), F('model', 'Model'), F('extra', 'Capacity'), F('baseCycles', 'Existing cycle count', 'number'), F('linked', 'Linked drone', 'drone'), ...COMMON_END],
   sensor: [F('name', 'Name'), F('serial', 'Serial No'), F('model', 'Model'), F('linked', 'Linked drone', 'drone'), F('extra', 'Specs'), F('calExp', 'Calibration due on', 'date'), F('warExp', 'Warranty valid until', 'date'), ...COMMON_END],
@@ -91,6 +94,7 @@ const st = a => S.stats[a.id] || { flights: 0, hours: 0, out: 0, crashes: 0, cyc
 const badge = s => `<span class="b ${s === 'Available' ? 'ok' : s === 'Damaged' || s === 'Lost' ? 'bad' : s ? 'warn' : ''}">${esc(s || '-')}</span>`;
 const sevBadge = s => `<span class="b ${s === 'Critical' || s === 'High' ? 'bad' : s === 'Medium' ? 'warn' : ''}">${esc(s)}</span>`;
 const IC = {
+  laptops: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   dash: '<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
   drones: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M7 7.5l2 2M17 7.5l-2 2M7 16.5l2-2M17 16.5l-2-2"/>',
   batteries: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3M7 11.5v2M11 11.5v2"/>',
@@ -109,18 +113,18 @@ const IC = {
   out: '<path d="M10 17l5-5-5-5M15 12H3M13 4h7v16h-7"/>'
 };
 const svgI = (k, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${w ? ` width="${w}" height="${w}"` : ''}>${IC[k] || IC.others}</svg>`;
-const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes' };
+const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes', laptop: 'laptops' };
 const droneArt = (cls = '') => `<svg class="${cls}" viewBox="0 0 260 150" fill="none"><g stroke="#cfe8ff" stroke-width="5" stroke-linecap="round"><path d="M70 62L108 78M190 62L152 78M70 100L108 86M190 100L152 86"/></g>
 <rect x="100" y="68" width="60" height="28" rx="12" fill="#eaf4ff"/><rect x="112" y="74" width="36" height="16" rx="8" fill="#d9291c"/><circle cx="130" cy="82" r="5" fill="#ff8a80"/><path d="M118 98l-6 14M142 98l6 14M108 112h14M138 112h14" stroke="#cfe8ff" stroke-width="4" stroke-linecap="round"/>
 ${[[56, 52], [204, 52], [56, 108], [204, 108]].map(([x, y]) => `<g><circle cx="${x}" cy="${y}" r="5" fill="#eaf4ff"/><ellipse class="rot" cx="${x}" cy="${y - 5}" rx="30" ry="4.5" fill="#ffffffcc"/></g>`).join('')}</svg>`;
-const BRAND = `<div class="brand"><div class="bx"><img src="app-icon.png" alt="LATRICS"><div><b>Drone Inventory</b><small>BY LATRICS</small></div></div></div>`;
+const BRAND = `<div class="brand"><div class="bx"><img src="app-icon.png" alt="LATRICS"><div><b>Asset Tracker</b><small>BY LATRICS</small></div></div></div>`;
 const thumb = a => { const f = (a.files || []).find(f => f.mime.startsWith('image/')); return f ? `<img class="photo" src="${f.data}">` : `<span class="timg">${svgI(TYPE_IC[a.type])}</span>`; };
 
 async function reload() { S = await call('getState'); }
 const ADMIN_ONLY = ['reports', 'team'];
 function nav() {
   const pages = PAGES.filter(p => ROLE === 'admin' || (!ADMIN_ONLY.includes(p[0]) && !(ROLE === 'client' && ['checks', 'maint', 'pilots'].includes(p[0]))));
-  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}${k === 'team' && REQUESTS && REQUESTS.length ? ' (' + REQUESTS.length + ')' : ''}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
+  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `${({ dash: '<div class="navh">Overview</div>', drones: '<div class="navh">Equipment</div>', checks: '<div class="navh">Operations</div>', reports: '<div class="navh">Administration</div>', help: ROLE === 'admin' ? '' : '<div class="navh">Support</div>' })[k] || ''}<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}${k === 'team' && REQUESTS && REQUESTS.length ? ' (' + REQUESTS.length + ')' : ''}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
 }
 let lastKey = '';
 function render() {
@@ -129,7 +133,7 @@ function render() {
   let html, bn = '';
   if (view.id && view.page === 'projects') { const p = P(view.id); html = projectDetail(p); bn = p ? banner(p.name, 'Project', 'drone') : ''; }
   else if (view.id) { const a = A(view.id); html = detail(a); bn = a ? banner(a.name, (TYPES[a.type] || {}).label || 'Item', ({ battery: 'battery', storage: 'disk', stock: 'stock', box: 'box', case: 'box', bag: 'box', gcp: 'box', survey: 'box', other: 'box', sensor: 'sensor', dgps: 'sensor', checklist: 'check' })[a.type] || 'drone') : ''; }
-  else if (view.page === 'dash') html = dash();
+  else if (view.page === 'dash') html = myWork() + dash();
   else { html = ({ projects, reports, team, checks: checksPage, maint: maintPage, pilots: pilotsPage, storage: storagePage, stock: stockPage, help: () => helpPage() }[view.page]?.() || list(view.page)); const b = BANNER[view.page]; bn = b ? banner(b[0], b[1], b[2]) : ''; }
   m.classList.toggle('still', same); m.innerHTML = bn + html; if (!same) pageWipe();
   if (view.id && view.tab === 'qr') loadQR();
@@ -167,6 +171,11 @@ async function loadStaff() {
     try { MYWORK = new Set(((await Cloud.get('work_access', '?select=asset_id&closed_at=is.null')) || []).map(w => w.asset_id)); } catch { MYWORK = null; } }
 }
 const canWork = id => ROLE === 'admin' || !MYWORK || MYWORK.has(id);
+function myWork() {
+  if (ROLE !== 'site' || !MYWORK) return '';
+  const items = S.assets.filter(a => MYWORK.has(a.id));
+  return `<h3>My work (${items.length})</h3><div class="card">${items.length ? '<p class="muted">You can add entries for these. Add <b>Returned</b> when you finish each one.</p>' + tbl(items) : '<span class="muted">No work given to you now. You can view everything.</span>'}</div>`;
+}
 function workCard() {
   if (!WORK) return '<div class="card"><b>Work access is not set up yet.</b><p class="muted">Run sql/update_work_access.sql once in Supabase &gt; SQL Editor.</p></div>';
   const people = STAFF.filter(s => s.role === 'site');
@@ -211,7 +220,7 @@ function team() {
   const groups = [...new Set([...S.assets.map(a => a.group), ...S.projects.map(p => p.group)].filter(Boolean))].sort();
   const roleSel = (v, attr) => `<select ${attr}>${[['admin', 'Admin – full control'], ['site', 'Team member – view + add entries'], ['client', 'Client – view only']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<h2>Team &amp; Clients</h2>
-<div class="card"><p>1. Add the person below (email + which <b>group</b> they can see). 2. Ask them to open <b>${esc(S.base)}/portal.html</b>, choose <b>Create account</b> with the same email, then log in. Until you add them they see nothing. They only ever see items whose <b>Group</b> matches theirs.</p>
+<div class="card"><p>1. Add the person below (email + which <b>group</b> they can see). 2. Ask them to open <b>${esc(S.base)}/portal.html</b>, choose <b>Create account</b> with the same email, then log in. <b>Team members</b> see all items (view only) and change only the items you give them below. <b>Clients</b> see only items in their <b>Group</b>.</p>
 <datalist id="grps">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
 ${requestCard(roleSel)}
 ${workCard()}
@@ -255,20 +264,20 @@ async function teamAction(spec) {
 // ---------- dashboard ----------
 function dash() {
   const ds = S.assets.filter(a => a.type === 'drone');
+  const eq = S.assets.filter(a => a.type !== 'stock' && a.type !== 'checklist');
   const cnt = t => S.assets.filter(a => t.includes(a.type)).length;
   const hrs = ds.reduce((s, a) => s + st(a).hours, 0), fl = ds.reduce((s, a) => s + st(a).flights, 0);
-  const SI = { 'Total drones': 'drones', 'Inhouse drones': 'drones', 'Client delivery drones': 'drones', 'Operational drones': 'drones', Batteries: 'batteries', Sensors: 'sensors', 'DGPS equipment': 'sensors', 'Other assets': 'others', 'Hard disks / SSDs': 'storage', 'Stock items': 'stock', 'Low / out of stock': 'stock' };
-  const stat = (n, l) => `<div class="stat"><i>${svgI(SI[l] || 'dash')}</i><b data-n="${n}">${n}</b><span>${l}</span></div>`;
-  const out = S.assets.filter(a => a.type !== 'stock' && (a.status === 'In use' || a.status === 'Allocated'));
-  const iss = S.assets.filter(a => a.type !== 'stock' && (st(a).issues.length || a.status === 'Damaged' || a.status === 'Under service'));
-  const hero = `<div class="hero"><div class="sky"><canvas id="herocv"></canvas></div><h1>Drone Inventory</h1><p>Every drone, battery, sensor, disk and spare part – one place, always up to date.</p><div style="position:relative;z-index:2;margin:-6px 0 12px;font-size:12px;letter-spacing:2px;color:#ffb3ac;font-weight:600">BUILDING BETTER TOMORROW</div><div class="chips"><span><b>${ds.length}</b>drones</span><span><b>${cnt(['battery'])}</b>batteries</span><span><b>${cnt(['storage'])}</b>disks</span><span><b>${cnt(['stock'])}</b>stock items</span></div></div>`;
-  return hero + `<div class="grid">
-${stat(ds.length, 'Total drones')}${stat(ds.filter(a => a.category === 'Inhouse').length, 'Inhouse drones')}${stat(ds.filter(a => a.category === 'Client').length, 'Client delivery drones')}${stat(ds.filter(a => a.category === 'Operational').length, 'Operational drones')}
-${stat(cnt(['battery']), 'Batteries')}${stat(cnt(['sensor']), 'Sensors')}${stat(cnt(['dgps']), 'DGPS equipment')}${stat(cnt(['case', 'gcp', 'bag', 'survey', 'other']), 'Other assets')}
-${stat(cnt(['storage']), 'Hard disks / SSDs')}${stat(cnt(['stock']), 'Stock items')}${stat(S.assets.filter(a => a.type === 'stock' && ['Low stock', 'Out of stock'].includes(stockState(a))).length, 'Low / out of stock')}
-${stat(fl, 'Total flights')}${stat(hrs.toFixed(1), 'Flight hours')}${stat(ds.reduce((s, a) => s + st(a).out, 0), 'Times taken outside')}${stat(ds.reduce((s, a) => s + st(a).crashes, 0), 'Crashes')}${stat(S.assets.reduce((s, a) => s + st(a).issues.filter(i => i.sev === 'High' || i.sev === 'Critical').length, 0), 'High / Critical issues')}</div>
+  const out = eq.filter(a => a.status === 'In use' || a.status === 'Allocated');
+  const iss = eq.filter(a => st(a).issues.length || a.status === 'Damaged' || a.status === 'Under service');
+  const kpi = (c, l, n, s) => `<div class="kpi ${c}"><span>${l}</span><b>${n}</b><small>${s}</small></div>`;
+  const cat = (page, l, n, sub) => `<div class="cat" data-nav="${page}"><i>${svgI(page)}</i><div><b>${n}</b><span>${l}${sub ? ' · ' + sub : ''}</span></div></div>`;
+  const low = S.assets.filter(a => a.type === 'stock' && ['Low stock', 'Out of stock'].includes(stockState(a))).length;
+  return pageHead('Dashboard', 'Where your equipment is and what needs attention.') + `<div class="kpis">
+${kpi('n', 'Total equipment', eq.length, 'all categories')}${kpi('g', 'Available', eq.filter(a => a.status === 'Available').length, 'ready to use')}${kpi('a', 'Out / in use', out.length, 'with a person or site')}${kpi('r', 'Needs attention', iss.length, 'damaged, missing or in service')}</div>
+<h3>Equipment</h3><div class="cats">${cat('drones', 'Drones', ds.length)}${cat('batteries', 'Batteries', cnt(['battery']))}${cat('sensors', 'Sensors & DGPS', cnt(['sensor', 'dgps']))}${cat('storage', 'Hard disks', cnt(['storage']))}${cat('laptops', 'Laptops & PCs', cnt(['laptop']))}${cat('boxes', 'Drone boxes', cnt(['box']))}${cat('others', 'Other assets', cnt(['case', 'gcp', 'bag', 'survey', 'other']))}${cat('stock', 'Parts & stock', cnt(['stock']), low ? low + ' low' : '')}</div>
+<h3>Flight activity</h3><div class="strip"><div><b>${fl}</b><span>Flights</span></div><div><b>${hrs.toFixed(1)}</b><span>Flight hours</span></div><div><b>${ds.reduce((s, a) => s + st(a).out, 0)}</b><span>Times taken outside</span></div><div><b>${ds.reduce((s, a) => s + st(a).crashes, 0)}</b><span>Crashes</span></div><div><b>${S.assets.reduce((s, a) => s + st(a).issues.filter(i => i.sev === 'High' || i.sev === 'Critical').length, 0)}</b><span>High / critical issues</span></div></div>
 ${alertsCard()}<h3>Currently out / allocated (${out.length})</h3><div class="card">${tbl(out)}</div>
-<h3>Needs attention – damaged, missing or in service (${iss.length})</h3><div class="card">${tbl(iss, true)}</div>
+<h3>Needs attention (${iss.length})</h3><div class="card">${tbl(iss, true)}</div>
 <h3>Recent activity ${seenCount() ? `<span class="b warn">${seenCount()} new since your last visit</span>` : ''}</h3><div class="card">${activity()}</div>
 <h3>Projects</h3><div class="card">${S.projects.length ? S.projects.map(p => `<a style="cursor:pointer;color:var(--pri)" data-proj="${p.id}">${esc(p.name)}</a> – ${(p.assets || []).length} assets`).join('<br>') : '<span class="muted">No projects yet</span>'}</div>`;
 }
@@ -331,7 +340,7 @@ function detail(a) {
   if (a.type === 'stock' && view.tab === 'checklist') view.tab = 'details';
   const s = st(a);
   return `<div class="bar"><button data-back="1">← Back</button><h2 style="margin:0">${esc(a.name)}</h2>${a.type === 'stock' ? stockBadge(a) : a.type === 'storage' ? storageBadge(a.status) : badge(a.status)}<span style="flex:1"></span>
-${['drone', 'battery', 'storage', 'box', 'sensor', 'dgps'].includes(a.type) ? `<button data-chk="newfor">+ Dispatch checklist</button>` : ''}<button data-csv="${a.id}">Excel (CSV)</button><button data-report="${a.id}">PDF report</button><button class="d" data-del="${a.id}">Delete</button></div>
+${['drone', 'battery', 'storage', 'box', 'sensor', 'dgps', 'laptop'].includes(a.type) ? `<button data-chk="newfor">+ Dispatch checklist</button>` : ''}<button data-csv="${a.id}">Excel (CSV)</button><button data-report="${a.id}">PDF report</button><button class="d" data-del="${a.id}">Delete</button></div>
 ${a.type === 'drone' ? `<div class="grid" style="margin-bottom:14px"><div class="stat"><b>${s.flights}</b><span>Flights</span></div><div class="stat"><b>${s.hours}</b><span>Flight hours</span></div><div class="stat"><b>${s.out}</b><span>Times outside</span></div><div class="stat"><b>${s.crashes}</b><span>Crashes</span></div><div class="stat"><b>${s.issues.length}</b><span>Missing / damaged</span></div></div>` : ''}
 ${a.type === 'stock' ? `<div class="card noprint"><div class="bar" style="margin:0"><div class="stat" style="min-width:120px"><b>${qn(a) === null ? '?' : qn(a)}</b><span>${esc(a.unit || 'pcs')} in stock</span></div><input id="stkamt" type="number" min="0" step="any" value="1" style="width:90px"><input id="stknote" placeholder="Note (project / reason)" style="max-width:260px"><button class="p" data-stk="in">+ Add stock</button><button data-stk="out">− Use / remove</button></div></div>` : ''}
 ${a.type === 'battery' ? `<div class="grid" style="margin-bottom:14px"><div class="stat"><b>${s.cycles}</b><span>Charge cycles</span></div><div class="stat"><b>${battInfo(a).last || '–'}</b><span>Last used</span></div><div class="stat"><b style="font-size:15px">${battDrones(battInfo(a)) || '–'}</b><span>Used with drone (cycles)</span></div><div class="stat"><b>${s.issues.length + (a.logs || []).filter(l => l.kind === 'damage').length}</b><span>Damage records</span></div></div>` : ''}
@@ -399,51 +408,25 @@ async function brandQR(modUrl, fallback, type, info) {
   try {
     info = info || {};
     const q = await loadImg(modUrl); if (!q) return fallback;
-    const N = q.width, cs = document.createElement('canvas'); cs.width = N; cs.height = N;
-    const sx = cs.getContext('2d'); sx.drawImage(q, 0, 0); const px = sx.getImageData(0, 0, N, N).data;
-    const dark = (i, j) => i >= 0 && j >= 0 && i < N && j < N && px[(j * N + i) * 4] < 128;
-    const W = 800, H = 1060, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-    const RED = '#d9291c', SLATE = '#2a3340', GREY = '#555555';
-    const rr = (X, Y, w, h, r, fill) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, r) : x.rect(X, Y, w, h); if (fill) { x.fillStyle = fill; x.fill(); } };
-    // card background + brand swooshes
-    const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#3d4756'); bg.addColorStop(1, '#1f2630'); rr(0, 0, W, H, 44, bg);
-    x.save(); rr(0, 0, W, H, 44); x.clip();
-    x.strokeStyle = '#ffffff0d'; x.lineWidth = 1; for (let g = 0; g < W; g += 32) { x.beginPath(); x.moveTo(g, 0); x.lineTo(g, H); x.stroke(); } for (let g = 0; g < H; g += 32) { x.beginPath(); x.moveTo(0, g); x.lineTo(W, g); x.stroke(); }
-    x.fillStyle = RED; x.beginPath(); x.moveTo(0, 0); x.lineTo(360, 0); x.bezierCurveTo(250, 90, 110, 130, 0, 250); x.closePath(); x.fill();
-    x.fillStyle = '#ffffff12'; x.beginPath(); x.moveTo(W, H); x.lineTo(W, 760); x.bezierCurveTo(660, 900, 520, 960, 380, H); x.closePath(); x.fill();
-    x.restore();
-    // logo pill + type chip
+    const W = 800, H = 1000, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const RED = '#c8231a', INK = '#0f172a', GREY = '#64748b', FONT = '"Segoe UI",Arial,sans-serif';
+    x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = INK; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+    x.fillStyle = RED; x.fillRect(4, 4, W - 8, 16);
     const full = await loadImg('latrics-logo-full.png');
-    rr(36, 34, 310, 82, 24, '#fff'); if (full) x.drawImage(full, 52, 48, 278, 54);
-    const [ik, label] = QR_ICON[type] || ['others', String(type || 'ITEM').toUpperCase()];
-    x.font = '800 26px "Segoe UI",Arial,sans-serif'; const cw = x.measureText(label).width + 46; rr(W - 36 - cw, 52, cw, 48, 24, RED); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, W - 36 - cw / 2, 77);
-    // QR panel (white) with soft shadow and logo-style corner brackets
-    const PX = 60, PY = 150, PS = 680;
-    x.save(); x.shadowColor = '#00000088'; x.shadowBlur = 40; x.shadowOffsetY = 14; rr(PX, PY, PS, PS, 40, '#fff'); x.restore();
-    // logo-style stacked-L brackets wrapped around two corners of the panel (outside it)
-    const trL = (off, col, len, t) => { const Cx = PX + PS + off, Cy = PY - off; x.fillStyle = col; x.fillRect(Cx + t - len, Cy - t, len, t); x.fillRect(Cx, Cy - t, t, len); };
-    const blL = (off, col, len, t) => { const Cx = PX - off, Cy = PY + PS + off; x.fillStyle = col; x.fillRect(Cx - t, Cy, len, t); x.fillRect(Cx - t, Cy + t - len, t, len); };
-    trL(12, RED, 130, 12); trL(34, '#fff', 92, 8); blL(12, '#fff', 130, 12); blL(34, RED, 92, 8);
-    // QR dots: rounded, diagonal gradient slate -> red
-    const QS = 600, QX = PX + (PS - QS) / 2, QY = PY + (PS - QS) / 2, cell = QS / N;
-    const grad = x.createLinearGradient(QX, QY, QX + QS, QY + QS); grad.addColorStop(0, '#222b37'); grad.addColorStop(.55, '#3a4350'); grad.addColorStop(1, '#c8200f');
-    const logoSize = Math.round(N * 0.25) | 1, lo = Math.floor((N - logoSize) / 2), lx0 = lo - 1, lx1 = lo + logoSize + 1;
-    const inLogo = (i, j) => i >= lx0 && i < lx1 && j >= lx0 && j < lx1;
-    const inFinder = (i, j) => (i < 8 && j < 8) || (i >= N - 8 && j < 8) || (i < 8 && j >= N - 8);
-    x.fillStyle = grad;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (dark(i, j) && !inLogo(i, j) && !inFinder(i, j)) rr(QX + i * cell + cell * .06, QY + j * cell + cell * .06, cell * .88, cell * .88, cell * .34, grad);
-    // finder patterns: red rounded ring, slate eye
-    [[0, 0], [N - 7, 0], [0, N - 7]].forEach(([i, j]) => { const X = QX + i * cell, Y = QY + j * cell; rr(X, Y, 7 * cell, 7 * cell, cell * 2.2, RED); rr(X + cell, Y + cell, 5 * cell, 5 * cell, cell * 1.5, '#fff'); rr(X + 2 * cell, Y + 2 * cell, 3 * cell, 3 * cell, cell * 1.0, SLATE); });
-    // centre badge: white disc, red ring, item icon
-    const cx = QX + QS / 2, cy = QY + QS / 2, R = logoSize * cell / 2 + cell * .3;
-    x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 9; x.strokeStyle = RED; x.stroke();
-    x.beginPath(); x.arc(cx, cy, R - 14, 0, 7); x.lineWidth = 2; x.strokeStyle = '#ffffff'; x.stroke();
-    const ico = await iconImg(ik); const is = R * 1.15; if (ico) x.drawImage(ico, cx - is / 2, cy - is / 2, is, is);
-    // title, sub line, footer
-    const fit = (t, size, maxW, wt) => { let z = size; do { x.font = wt + ' ' + z + 'px "Segoe UI",Arial,sans-serif'; z -= 2; } while (x.measureText(t).width > maxW && z > 16); return t; };
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; const nm = String(info.name || ''); fit(nm, 46, 700, 800); x.fillText(nm, W / 2, 900);
-    x.fillStyle = '#c4ccd8'; const sub = String(info.sub || ''); fit(sub, 28, 700, 500); x.fillText(sub, W / 2, 944);
-    rr(150, 972, 500, 58, 29, RED); x.fillStyle = '#fff'; x.textBaseline = 'middle'; { const BT = { drone: 'SCAN - LIVE FLIGHT LOG', battery: 'SCAN - LIVE CYCLE COUNT', storage: 'SCAN - WHO HAS THIS DISK', stock: 'SCAN - LIVE QUANTITY', sensor: 'SCAN - LINKED DRONE', dgps: 'SCAN - LINKED DRONE', box: 'SCAN - WHAT IS INSIDE', project: 'SCAN - PROJECT STATUS' }[type] || 'SCAN FOR LIVE DETAILS'; fit(BT, 26, 460, 800); x.fillText(BT, W / 2, 1002); }
+    if (full) { const lh = 58, lw = Math.min(330, full.width * lh / full.height); x.drawImage(full, 48, 52, lw, lw * full.height / full.width); }
+    const lab = (QR_ICON[type] || [0, String(type || 'ITEM').toUpperCase()])[1];
+    x.font = '700 24px ' + FONT; x.textBaseline = 'middle'; x.textAlign = 'center';
+    const cw = x.measureText(lab).width + 36; x.strokeStyle = INK; x.lineWidth = 3; x.strokeRect(W - 48 - cw, 58, cw, 46); x.fillStyle = INK; x.fillText(lab, W - 48 - cw / 2, 82);
+    x.fillStyle = '#e2e8f0'; x.fillRect(48, 136, W - 96, 2);
+    // plain black modules with a wide white margin: scans reliably and prints well
+    const cell = Math.floor(600 / q.width), QS = cell * q.width;
+    x.imageSmoothingEnabled = false; x.drawImage(q, (W - QS) / 2, 164 + (600 - QS) / 2, QS, QS); x.imageSmoothingEnabled = true;
+    const line = (t, y, size, weight, color) => { let z = size; do { x.font = weight + ' ' + z + 'px ' + FONT; z -= 2; } while (x.measureText(t).width > W - 110 && z > 18); x.fillStyle = color; x.fillText(t, W / 2, y); };
+    line(String(info.name || ''), 822, 54, '700', INK);
+    if (info.sub) line(String(info.sub), 874, 28, '400', GREY);
+    x.fillStyle = INK; x.fillRect(4, 916, W - 8, 80);
+    line('Scan to view live details  ·  LATRICS Asset Tracker', 956, 26, '600', '#fff');
     return c.toDataURL('image/png');
   } catch (e) { return fallback; }
 }
@@ -867,16 +850,18 @@ function startHero() {
 function pageWipe() { let w = document.getElementById('wipe'); if (!w) { w = document.createElement('div'); w.id = 'wipe'; document.body.appendChild(w); } w.classList.remove('go'); void w.offsetWidth; w.classList.add('go'); }
 // ---------- opening animation (reference: video intro - bold headline reveal, then the red LATRICS end card) ----------
 function showIntro() {
+  return; // intro splash turned off
   try { if (sessionStorage.getItem('di_intro') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches)) return; sessionStorage.setItem('di_intro', '1'); } catch { }
   const d = document.createElement('div'); d.id = 'intro';
-  d.innerHTML = '<div class="i1"><i class="ln"></i><small>LATRICS INNOVATION GROUP</small><h1>Every great inventory<br>begins with <span>order.</span></h1></div><div class="i2"><img src="latrics-logo-full.png" alt="LATRICS"><p>Drone Inventory &middot; Building Better Tomorrow</p></div>';
+  d.innerHTML = '<div class="i1"><i class="ln"></i><small>LATRICS INNOVATION GROUP</small><h1>Every great inventory<br>begins with <span>order.</span></h1></div><div class="i2"><img src="latrics-logo-full.png" alt="LATRICS"><p>Asset Tracker &middot; Building Better Tomorrow</p></div>';
   d.onclick = () => d.remove(); document.body.appendChild(d);
   setTimeout(() => d.classList.add('out'), 3600); setTimeout(() => d.remove(), 4200);
 }
 
 // ---------- animated banner on every page ----------
-const BANNER = { drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
-function banner(title, sub, v) { return `<div class="hero mini"><div class="sky"><canvas id="herocv" data-v="${v || 'drone'}"></canvas></div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>`; }
+const BANNER = { laptops: ['Laptops & PCs', 'Who has each computer and its condition.', 'disk'], drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
+function pageHead(title, sub) { return `<div class="pghead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="dt">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>`; }
+function banner(title, sub) { return pageHead(title, sub); }
 
 
 // ---------- dispatch checklists (modelled on the LiCopter P720 sheet) ----------
@@ -889,7 +874,7 @@ const CHK_TPL = {
       ...R_('Power System', 'P720-PW', [['Drone Batteries', '1 Set'], ['Drone Battery Charger'], ['Charger Connecting Box'], ['Charger Connecting Box Wires']]),
       ...R_('Payload System', 'P720-PD', [['Payload fitted (LiDAR / 61MP Camera / Oblique)'], ['Antenna'], ['Memory Card'], ['Power & GNSS Wire']]),
       ...R_('Accessories', 'P720-AC', [['Lens Cleaning Cloth'], ['Memory Card Reader'], ['Insulation Tapes'], ['Screwdriver Kit'], ['Type-C USB Cable'], ['Type-B USB Cable'], ['Extra Fasteners', '1 Set']])],
-    extra: [['P720-DR-007', 'Drone System', 'UIN / serial plate legible on drone body', '1'], ['P720-DR-008', 'Drone System', 'Tablet charger and cable', '1'], ['P720-PW-005', 'Power System', 'LiPo fireproof / safety bag', '1'], ['P720-PW-006', 'Power System', 'Battery IDs and cycle counts recorded in Drone Inventory', '1 Set'],
+    extra: [['P720-DR-007', 'Drone System', 'UIN / serial plate legible on drone body', '1'], ['P720-DR-008', 'Drone System', 'Tablet charger and cable', '1'], ['P720-PW-005', 'Power System', 'LiPo fireproof / safety bag', '1'], ['P720-PW-006', 'Power System', 'Battery IDs and cycle counts recorded in Asset Tracker', '1 Set'],
       ['P720-PD-005', 'Payload System', 'Lens cap / sensor protective cover', '1'], ['P720-PD-006', 'Payload System', 'Payload mount locked and calibrated', '1'],
       ['P720-AC-008', 'Accessories', 'Hard disk / SSD for data backup (note Device ID)', '1'], ['P720-AC-009', 'Accessories', 'Documents: UIN, insurance, airspace permission, manual', '1 Set'], ['P720-AC-010', 'Accessories', 'Carrying / hard case - latches and foam OK', '1'], ['P720-AC-011', 'Accessories', 'Cable ties, pliers and spare screws pouch', '1'], ['P720-AC-012', 'Accessories', 'First-aid kit and fire safety (sand / extinguisher)', '1'], ['P720-AC-013', 'Accessories', 'GCP mats / DGPS (if the project needs them)', '1 Set'],
       ['P720-TS-001', 'Pre-flight Test', 'Power-on done, firmware version noted', '1'], ['P720-TS-002', 'Pre-flight Test', 'Compass / IMU calibration done', '1'], ['P720-TS-003', 'Pre-flight Test', 'GNSS lock / RTK fix confirmed', '1'], ['P720-TS-004', 'Pre-flight Test', 'RC link and failsafe tested', '1'], ['P720-TS-005', 'Pre-flight Test', 'Payload trigger / LiDAR spin test', '1'], ['P720-TS-006', 'Pre-flight Test', 'All batteries charged to 90% or more', '1 Set']]
@@ -1221,8 +1206,8 @@ function monthSummary(ym) {
 }
 async function runReport(k) {
   const types = Object.keys(TYPES);
-  if (k === 'month-pdf') { const ym = (document.getElementById('mr_month') || {}).value || now().slice(0, 7); await call('savePdf', { name: 'monthly-summary-' + ym + '.pdf', html: docHtml('LATRICS Drone Inventory - Monthly Summary ' + ym, monthSummary(ym)) }); return; }
-  if (k === 'inv-pdf') await call('savePdf', { name: 'inventory-report.pdf', html: docHtml('Drone Inventory Report', types.map(t => { const it = S.assets.filter(a => a.type === t); return it.length ? `<h2>${TYPES[t].label} (${it.length})</h2>` + sectionTable(it) : ''; }).join('')) });
+  if (k === 'month-pdf') { const ym = (document.getElementById('mr_month') || {}).value || now().slice(0, 7); await call('savePdf', { name: 'monthly-summary-' + ym + '.pdf', html: docHtml('LATRICS Asset Tracker - Monthly Summary ' + ym, monthSummary(ym)) }); return; }
+  if (k === 'inv-pdf') await call('savePdf', { name: 'inventory-report.pdf', html: docHtml('Asset Tracker Report', types.map(t => { const it = S.assets.filter(a => a.type === t); return it.length ? `<h2>${TYPES[t].label} (${it.length})</h2>` + sectionTable(it) : ''; }).join('')) });
   if (k === 'issues-pdf') { const it = S.assets.filter(a => st(a).issues.length || a.status === 'Damaged'); await call('savePdf', { name: 'missing-damaged-report.pdf', html: docHtml('Missing / Damaged Report', it.length ? sectionTable(it) : '<p>No issues recorded.</p>') }); }
   if (k === 'inv-csv') await call('saveFile', { name: 'inventory.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Type', 'Category', 'Name', 'UIN', 'Serial', 'Model', 'Owner/Client', 'Status', 'Location', 'Date', 'Flights', 'Hours', 'Times outside', 'Crashes', 'Cycles', 'Issues', 'Notes'], ...S.assets.map(a => [TYPES[a.type].label, a.category, a.name, a.uin, a.serial, a.model, a.owner, a.status, a.location, a.date, st(a).flights, st(a).hours, st(a).out, st(a).crashes, st(a).cycles, st(a).issues.map(i => i.name + ' (' + i.state + ')').join('; '), a.notes])]) });
   if (k === 'load-seed') return importSeed();
@@ -1344,7 +1329,7 @@ document.addEventListener('click', async e => {
     const p = { id: await call('uid'), name: T.title === 'Blank project' ? 'New project' : T.title, assets: [], payload: T.payload, batteries: T.batteries, notes: T.notes };
     await persistP(p); await reload(); view.id = p.id; view.page = 'projects'; view.tab = 'details';
   }
-  else if (d.helppdf) return call('savePdf', { name: 'Drone-Inventory-Manual.pdf', html: docHtml('Drone Inventory – Working Manual', MANUAL) });
+  else if (d.helppdf) return call('savePdf', { name: 'Drone-Inventory-Manual.pdf', html: docHtml('Asset Tracker – Working Manual', MANUAL) });
   else if (d.tplclose) { document.getElementById('tplmodal')?.remove(); return; }
   else if (d.proj) { view.page = 'projects'; view.id = d.proj; view.tab = 'details'; }
   else if (d.delproj) { if (!confirm('Delete this project?')) return; await call('deleteProject', d.delproj); view.id = null; await reload(); }
@@ -1670,7 +1655,7 @@ function setupScreen() {
 }
 function loginScreen() {
   const IS_WEB = typeof CONFIG !== 'undefined';
-  gate('Drone Inventory – Login', `<div class="form" style="grid-template-columns:1fr"><div><label>Email</label><input id="l_email" type="email"></div><div><label>Password</label><input id="l_pw" type="password"></div>
+  gate('Asset Tracker – Login', `<div class="form" style="grid-template-columns:1fr"><div><label>Email</label><input id="l_email" type="email"></div><div><label>Password</label><input id="l_pw" type="password"></div>
 <div><button class="p" id="l_go">Log in</button> <button id="l_su">Create account</button> ${IS_WEB ? '' : '<button id="l_cfg">Server settings</button>'}</div>
 <p class="muted">New here? Type your email, make a password and choose <b>Create account</b>. Then send your request and wait for the admin to approve it.</p></div>`);
   $('#l_su').onclick = async () => {
