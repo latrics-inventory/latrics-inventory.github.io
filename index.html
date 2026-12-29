@@ -60,7 +60,7 @@ async function load(){
       o+=`<div class=card><h2>Add entry</h2><form id=f><select name=kind>${kinds.map(k=>`<option value=${k}>${KINDS[k]}</option>`).join('')}</select>
 <input name=hours placeholder="Flight hours (e.g. 0.5)" inputmode=decimal><input name=location placeholder="Place / site"><input name=pilot placeholder="Pilot / person">
 <label class=c><input type=checkbox name=crashed> Crashed</label><textarea name=notes placeholder="Notes: missing / damaged items, details" rows=2></textarea><button>Save</button></form></div>`}
-    else o+=`<div class=card style="font-size:13px;color:#667">View only. Site staff: tap “Staff login” (top right) to add entries.</div>`;
+    else o+=`<div class=card style="font-size:13px;color:#667">${Cloud.loggedIn()?'Your account is not approved yet. <a href="portal.html">Send or check your access request</a>':'View only. Staff: tap “Staff login” (top right) to add entries.'}</div>`;
     o+=`<div class=card><h2>History</h2><table>${logs.map(l=>`<tr><td>${esc((l.ts||'').replace('T',' ').slice(0,16))}</td><td><b>${KINDS[l.kind]||esc(l.kind)}</b> ${l.hours?l.hours+' h ':''}${esc(l.location||'')} ${esc(l.pilot||'')} ${l.crashed?'<span class="b bad">CRASHED</span>':''} ${l.severity?`<span class="b ${/High|Critical/.test(l.severity)?'bad':'warn'}">${esc(l.severity)}</span>`:''} ${esc(l.notes||'')}<br><small style="color:#889">${esc(l.by||'')}</small></td></tr>`).join('')||'<tr><td>No history yet</td></tr>'}</table></div>`;
     o+=`<div class=card><button id=dl>⬇ Download Excel (CSV)</button></div>`;
     m.innerHTML=o+`<p class=sub style="text-align:center;margin:6px 0"><span class=live></span> Live data &middot; updated ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})} &middot; refreshes automatically</p>`;
@@ -96,7 +96,7 @@ function loginBox(){
 <button>Log in</button>
 <button type=button id=ln style="background:#2f3947">Create account (first time)</button>
 <button type=button id=lx style="background:#e8ebf0;color:#14202e;box-shadow:none">Cancel</button>
-<p style="font-size:12px;color:#667">First time? Use the email your admin added, make your own password (6 or more characters), then tap Create account.</p></form>`;
+<p style="font-size:12px;color:#667">First time? Type your email, make your own password (6 or more characters), tap Create account, then send your access request.</p></form>`;
   document.body.appendChild(d);
   const msg=t=>$('#lm').textContent=t;
   const go=async isNew=>{

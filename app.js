@@ -11,6 +11,7 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch { return null
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const cfgGet = () => { try { return JSON.parse(lsGet('di_cfg')) || {}; } catch { return {}; } };
 let ROLE = null;
+let MYGROUPS = [], REQUESTS = [];
 const stripLogs = a => { const { logs, ...rest } = a; return rest; };
 const LOCAL = {
   uid: () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('')).slice(0, 16),
@@ -118,7 +119,7 @@ async function reload() { S = await call('getState'); }
 const ADMIN_ONLY = ['reports', 'team'];
 function nav() {
   const pages = PAGES.filter(p => ROLE === 'admin' || (!ADMIN_ONLY.includes(p[0]) && !(ROLE === 'client' && ['checks', 'maint', 'pilots'].includes(p[0]))));
-  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
+  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}${k === 'team' && REQUESTS && REQUESTS.length ? ' (' + REQUESTS.length + ')' : ''}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
 }
 let lastKey = '';
 function render() {
@@ -149,14 +150,47 @@ function applyRole() {
 }
 // ---------- team & clients (admin) ----------
 let STAFF = [];
-async function loadStaff() { if (ROLE === 'admin') STAFF = (await Cloud.get('staff', '?select=email,role,groups&order=email')) || []; }
+async function loadStaff() {
+  if (ROLE === 'admin') {
+    STAFF = (await Cloud.get('staff', '?select=email,role,groups&order=email')) || [];
+    try { REQUESTS = (await Cloud.get('access_requests', '?select=email,name,team&order=created_at')) || []; } catch { REQUESTS = null; }
+  } else { const r = (await Cloud.get('staff', '?select=groups')) || []; if (r.length) MYGROUPS = r[0].groups || []; }
+}
+function requestCard(roleSel) {
+  if (!REQUESTS) return '<div class="card"><b>Access requests are not set up yet.</b><p class="muted">Run sql/update_access_requests.sql once in Supabase &gt; SQL Editor.</p></div>';
+  return `<div class="card"><div class="bar"><b>Waiting for your approval (${REQUESTS.length})</b> <button class="s" data-team="ref">Refresh</button></div><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Group</th><th></th></tr>
+${REQUESTS.map((r, i) => `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${roleSel('site', `data-rrole="${i}"`)}</td><td><input list="grps" data-rgroups="${i}" value="${esc(r.team)}"></td>
+<td><button class="s p" data-team="ok:${i}">Approve</button> <button class="s d" data-team="no:${i}">Reject</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No new requests</td></tr>'}</table></div>`;
+}
+let waitT;
+async function waitingScreen() {
+  const me = (Cloud.email() || '').toLowerCase();
+  let req = null;
+  try { req = ((await Cloud.get('access_requests', '?select=name,team&email=eq.' + encodeURIComponent(me))) || [])[0]; } catch { }
+  const out = '<button id="w_out">Log out</button>';
+  if (req) gate('Waiting for approval', `<p>Thank you, <b>${esc(req.name)}</b>. Your request for <b>${esc(req.team)}</b> was sent. You can start as soon as the admin approves it.</p><button class="p" id="w_re">Check again</button> ${out}`);
+  else gate('Request access', `<p>You are logged in as <b>${esc(me)}</b>. Tell the admin who you are.</p><div class="form" style="grid-template-columns:1fr"><div><label>Your name</label><input id="w_name" maxlength="80"></div><div><label>Group / team / client name</label><input id="w_team" maxlength="80" placeholder="Latrics"></div><div><button class="p" id="w_send">Send request</button> ${out}</div></div>`);
+  $('#w_out').onclick = () => { Cloud.signOut(); location.reload(); };
+  if ($('#w_re')) $('#w_re').onclick = boot;
+  if ($('#w_send')) $('#w_send').onclick = async () => {
+    const name = $('#w_name').value.trim(), team = $('#w_team').value.trim();
+    if (!name || !team) return alert('Enter your name and your group.');
+    try { await Cloud.insert('access_requests', { email: me, name, team }); boot(); }
+    catch (e) { alert('Could not send the request: ' + e.message + '\nPlease tell your admin.'); }
+  };
+  clearTimeout(waitT);
+  const check = async () => { if (!Cloud.loggedIn()) return; if (await Cloud.role()) return boot(); waitT = setTimeout(check, 15000); };
+  waitT = setTimeout(check, 15000);
+}
 const parseGroups = s => [...new Set(String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean))];
 function team() {
   const groups = [...new Set([...S.assets.map(a => a.group), ...S.projects.map(p => p.group)].filter(Boolean))].sort();
   const roleSel = (v, attr) => `<select ${attr}>${[['admin', 'Admin – full control'], ['site', 'Team member – view + add entries'], ['client', 'Client – view only']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<h2>Team &amp; Clients</h2>
 <div class="card"><p>1. Add the person below (email + which <b>group</b> they can see). 2. Ask them to open <b>${esc(S.base)}/portal.html</b>, choose <b>Create account</b> with the same email, then log in. Until you add them they see nothing. They only ever see items whose <b>Group</b> matches theirs.</p>
-<datalist id="grps">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+<datalist id="grps">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
+${requestCard(roleSel)}
+<div class="card">
 <div class="form"><div><label>Email</label><input id="t_email" type="email" placeholder="person@example.com"></div><div><label>Role</label>${roleSel('site', 'id="t_role"')}</div>
 <div><label>Groups (comma separated)</label><input id="t_groups" list="grps" placeholder="Team Ravi, Client Sample Infra"></div><div><label>&nbsp;</label><button class="p" data-team="add">Add person</button></div></div></div>
 <div class="card"><table><tr><th>Email</th><th>Role</th><th>Groups they can see</th><th></th></tr>
@@ -171,6 +205,14 @@ async function teamAction(spec) {
     if (role !== 'admin' && !groups.length) return alert('Enter at least one group, otherwise this person will see nothing.');
     await Cloud.upsert('staff', { email, role, groups });
   }
+  if (k === 'ok') {
+    const r = REQUESTS[+i], role = document.querySelector(`[data-rrole="${i}"]`).value, groups = parseGroups(document.querySelector(`[data-rgroups="${i}"]`).value);
+    if (role !== 'admin' && !groups.length) return alert('Enter at least one group.');
+    if (role === 'admin' && !confirm(r.email + ' will get FULL control. Continue?')) return;
+    await Cloud.upsert('staff', { email: r.email, role, groups });
+    await Cloud.delBy('access_requests', 'email', r.email);
+  }
+  if (k === 'no') { if (!confirm('Reject the request from ' + REQUESTS[+i].email + '?')) return; await Cloud.delBy('access_requests', 'email', REQUESTS[+i].email); }
   if (k === 'save') { const s = STAFF[+i]; await Cloud.upsert('staff', { email: s.email, role: document.querySelector(`[data-trole="${i}"]`).value, groups: parseGroups(document.querySelector(`[data-tgroups="${i}"]`).value) }); }
   if (k === 'del') { if (!confirm('Remove ' + STAFF[+i].email + '? They will lose access.')) return; await Cloud.delBy('staff', 'email', STAFF[+i].email); }
   await loadStaff(); render();
@@ -784,7 +826,7 @@ function startHero() {
     b.innerHTML = off ? 'Offline - you can keep working. ' + n + ' change(s) will sync when you have signal.' : n ? 'Syncing ' + n + ' change(s)...' : f + ' offline change(s) were refused by the server (no permission). <u data-offclr="1" style="cursor:pointer">OK</u>';
   };
   addEventListener('di-queue', upd); addEventListener('online', () => { upd(); setTimeout(upd, 1500); }); addEventListener('offline', upd);
-  addEventListener('di-sync', async () => { try { await reload(); render(); } catch { } upd(); });
+  addEventListener('di-sync', async () => { try { if (view.page === 'team') return; await reload(); await loadStaff(); render(); } catch { } upd(); });
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-offclr]')) { Cloud.clearFailed(); upd(); } });
   setInterval(upd, 4000); setTimeout(upd, 500);
 })();
@@ -859,7 +901,7 @@ function chkMake(key, link) {
   if (link) { a.linked = link.id; a.uas = link.uin || link.serial || link.name || ''; a.model = link.model || a.model; a.client = link.owner || link.custodian || ''; a.name = T.label + ' - ' + link.name + ' - ' + today; }
   return a;
 }
-async function chkNew(key, link) { const a = chkMake(key, link); a.id = await call('uid'); await persist(a); await reload(); view = { page: 'checks', id: a.id, tab: 'details', q: '', cat: '', st: '' }; render(); }
+async function chkNew(key, link) { const a = chkMake(key, link); a.group = ROLE === 'site' ? (MYGROUPS.includes(link && link.group) ? link.group : MYGROUPS[0] || '') : ((link && link.group) || ''); a.id = await call('uid'); await persist(a); await reload(); view = { page: 'checks', id: a.id, tab: 'details', q: '', cat: '', st: '' }; render(); }
 function chkBadge(a) { const k = chkStat(a); return a.status === 'Completed' ? (k.bad ? '<span class="b bad">Not ready</span>' : '<span class="b ok">Ready</span>') : '<span class="b warn">Draft</span>'; }
 function checksPage() {
   const L = [...(S.checks || [])].sort((x, y) => (y.date || '').localeCompare(x.date || '') || (y.name || '').localeCompare(x.name || ''));
@@ -1596,11 +1638,11 @@ function loginScreen() {
   const IS_WEB = typeof CONFIG !== 'undefined';
   gate('Drone Inventory – Login', `<div class="form" style="grid-template-columns:1fr"><div><label>Email</label><input id="l_email" type="email"></div><div><label>Password</label><input id="l_pw" type="password"></div>
 <div><button class="p" id="l_go">Log in</button> <button id="l_su">Create account</button> ${IS_WEB ? '' : '<button id="l_cfg">Server settings</button>'}</div>
-<p class="muted">New here? Choose <b>Create account</b> with the email your admin added. You see only your own items.</p></div>`);
+<p class="muted">New here? Type your email, make a password and choose <b>Create account</b>. Then send your request and wait for the admin to approve it.</p></div>`);
   $('#l_su').onclick = async () => {
     const e = $('#l_email').value.trim(), p = $('#l_pw').value;
     if (!/^\S+@\S+\.\S+$/.test(e) || p.length < 6) return alert('Enter your email and a password of at least 6 characters, then click Create account.');
-    try { if (await Cloud.signUp(e, p)) boot(); else alert('Account created. Check your email and click the confirmation link, then log in. Your admin must also have added your email in Team & Clients.'); } catch (er) { alert(er.message); }
+    try { if (await Cloud.signUp(e, p)) boot(); else alert('Account created. Check your email and click the confirmation link, then log in. After logging in, send your access request.'); } catch (er) { alert(er.message); }
   };
   const go = async () => {
     try { await Cloud.signIn($('#l_email').value.trim(), $('#l_pw').value); boot(); } catch (e) { alert(e.message); }
@@ -1617,10 +1659,7 @@ async function boot() {
   if (!Cloud.loggedIn()) return loginScreen();
   try { ROLE = await Cloud.role(); }
   catch (e) { alert('Could not connect: ' + e.message); return loginScreen(); }
-  if (!ROLE) {
-    gate('Waiting for access', `<p>You are logged in as <b>${esc(Cloud.email())}</b>, but your admin has not added this email yet. Ask them to add you under <b>Team &amp; Clients</b>, then reload.</p><button id="w_out">Log out</button> <button id="w_re">Check again</button>`);
-    $('#w_out').onclick = () => { Cloud.signOut(); location.reload(); }; $('#w_re').onclick = boot; return;
-  }
+  if (!ROLE) return waitingScreen();
   try { await reload(); await loadStaff(); }
   catch (e) { alert('Could not load data: ' + e.message); return loginScreen(); }
   render();
