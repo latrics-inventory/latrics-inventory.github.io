@@ -39,7 +39,7 @@ const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=
 let ROLE=null;
 const KINDS={flight:'Flight',out:'Taken outside',in:'Returned',service:'Service',delivery:'Delivered to client',handover:'Handover',damage:'Damage / missing',cycle:'Charge cycle',inspection:'Inspection',note:'Note'};
 const stats=(a,logs)=>{const fl=logs.filter(l=>l.kind==='flight');return{fl:fl.length,h:Math.round(fl.reduce((s,l)=>s+(parseFloat(l.hours)||0),0)*100)/100,out:logs.filter(l=>l.kind==='out').length,cr:fl.filter(l=>l.crashed).length,cy:(parseInt(a.baseCycles)||0)+logs.filter(l=>l.kind==='cycle').length}};
-const TN={drone:'Drone',battery:'Battery',sensor:'Sensor / Camera',dgps:'DGPS equipment',storage:'Hard disk / SSD',pc:'Desktop PC',pcpart:'PC part / accessory',laptop:'Laptop / Tablet',accessory:'Laptop / Tablet accessory',box:'Drone box',case:'Equipment case',gcp:'Mats / GCP',bag:'Bag',survey:'Survey equipment',other:'Other',stock:'Stock item'};
+const TN={drone:'Drone',battery:'Battery',sensor:'Sensor / Camera',dgps:'DGPS equipment',storage:'Hard disk / SSD',dronepart:'Drone component',pc:'Desktop PC',pcpart:'PC part / accessory',laptop:'Laptop / Tablet',accessory:'Laptop / Tablet accessory',box:'Drone box',case:'Equipment case',gcp:'Mats / GCP',bag:'Bag',survey:'Survey equipment',other:'Other',stock:'Stock item'};
 const rows=a=>[['Type',TN[a.type]||a.type],['Category',a.category],['UIN',a.uin],['Serial No',a.serial],['Item',a.partKind],['Brand',a.brand],['Model',a.model],['Capacity',a.capacity],['Case / pouch',[a.casePouch,a.caseNote].filter(Boolean).join(' - ')],['Owner / Client',a.owner],['Location',a.location],['Date',a.date],['Specs',a.extra],['Qty',a.qty],['Notes',a.notes]].filter(x=>x[1]).map(x=>`<tr><td class=k>${x[0]}</td><td>${esc(x[1])}</td></tr>`).join('');
 async function load(){
   $('#m').classList.toggle('still',window._h===location.hash);window._h=location.hash;
@@ -60,7 +60,9 @@ async function load(){
     o+='</table></div>';
     if(A.type==='box'){const items=R.related;
       o+=`<div class=card><h2>Box contents (${items.length})</h2>${items.map(i=>`<p><a href="#/a/${i.id}">${esc(i.data.name)}</a> <span class=b>${esc(i.data.type)}</span> ${i.data.status?`<span class=b>${esc(i.data.status)}</span>`:''}</p>`).join('')}</div>`}
-    if((A.checklist||[]).length)o+=`<div class=card><h2>Checklist</h2><table>${A.checklist.map(c=>`<tr><td>${esc(c.name)}</td><td><span class="b ${c.state==='ok'?'ok':c.state==='pending'?'':'bad'}">${esc(c.state)}</span> ${esc(c.note||'')} ${c.photo?`<br><a href="${esc(c.photo)}" target=_blank><img class=p src="${esc(c.photo)}"></a>`:''}</td></tr>`).join('')}</table></div>`;
+    const pics=(A.files||[]).filter(f=>String(f.mime||'').startsWith('image/'));
+    if(pics.length)o+=`<div class=card><h2>Photos</h2>${pics.map(f=>`<a href="${esc(f.data)}" target=_blank><img class=p src="${esc(f.data)}"></a>`).join(' ')}</div>`;
+    if((A.checklist||[]).length)o+=`<div class=card><h2>Checklist</h2><table>${A.checklist.map(c=>`<tr><td>${esc(c.name)}${c.partName?'<br>'+esc(c.partName):''}${c.serial?'<br>S/N '+esc(c.serial):''}</td><td><span class="b ${c.state==='ok'?'ok':c.state==='pending'?'':'bad'}">${esc(c.state)}</span> ${esc(c.note||'')} ${c.photo?`<br><a href="${esc(c.photo)}" target=_blank><img class=p src="${esc(c.photo)}"></a>`:''}</td></tr>`).join('')}</table></div>`;
     let W=true; if(ROLE==='site'){try{W=(await Cloud.get('work_access','?select=id&closed_at=is.null&asset_id=eq.'+encodeURIComponent(a.id))).length>0}catch(x){W=true}}
     if(ROLE==='admin'||(ROLE==='site'&&W)){
       const kinds=A.type==='battery'?['cycle','out','in','damage','note']:A.type==='drone'?['flight','out','in','service','delivery','damage','note']:['out','in','service','damage','note'];
@@ -75,7 +77,7 @@ ${A.type==='drone'?'<label class=c><input type=checkbox name=crashed> Crashed</l
       const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"', all=R.logs.map(x=>({data:x.data,created_by:""}));
       const r=[['Name',A.name],['Type',A.type],['Category',A.category],['UIN',A.uin],['Serial',A.serial],['Model',A.model],['Client',A.owner],['Status',A.status],['Flights',s.fl],['Flight hours',s.h],['Times outside',s.out],['Crashes',s.cr],['Charge cycles',s.cy],[],
         ['When','Entry','Hours','Place','Pilot','Crashed','Notes','Added by'],...all.map(x=>[x.data.ts,KINDS[x.data.kind]||x.data.kind,x.data.hours,x.data.location,x.data.pilot,x.data.crashed?'Yes':'',x.data.notes,x.created_by]),
-        [],['Checklist item','Condition','Note'],...(A.checklist||[]).map(c=>[c.name,c.state,c.note])];
+        [],['Checklist item','Serial No','Condition','Note'],...(A.checklist||[]).map(c=>[c.name,c.serial,c.state,c.note])];
       const blob=new Blob(['﻿'+r.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv'}),u=document.createElement('a');
       u.href=URL.createObjectURL(blob);u.download=(A.name||'asset').replace(/[^\w-]+/g,'_')+'.csv';u.click()};
     const f=$('#f'); if(f)f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),l={id:crypto.randomUUID().replace(/-/g,'').slice(0,16),ts:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16),via:'phone',crashed:!!fd.get('crashed')};

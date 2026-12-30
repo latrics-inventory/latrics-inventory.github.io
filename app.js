@@ -55,7 +55,7 @@ let view = { page: 'dash', id: null, tab: 'details', q: '', cat: '', st: '' };
 
 const STATUSES = ['Available', 'In use', 'Allocated', 'Under service', 'Damaged', 'Lost'];
 const TYPES = {
-  drone: { label: 'Drone', page: 'drones' }, battery: { label: 'Battery', page: 'batteries' },
+  drone: { label: 'Drone', page: 'drones' }, dronepart: { label: 'Drone component', page: 'drones' }, battery: { label: 'Battery', page: 'batteries' },
   sensor: { label: 'Sensor / Camera', page: 'sensors' }, dgps: { label: 'DGPS equipment', page: 'sensors' },
   pc: { label: 'Desktop PC', page: 'pcs' }, pcpart: { label: 'PC part / accessory', page: 'pcs' },
   laptop: { label: 'Laptop / Tablet', page: 'laptops' }, accessory: { label: 'Laptop / Tablet accessory', page: 'laptops' },
@@ -63,14 +63,189 @@ const TYPES = {
   gcp: { label: 'Mats / GCP', page: 'others' }, storage: { label: 'Hard disk / SSD', page: 'storage' }, stock: { label: 'Stock item', page: 'stock' }, checklist: { label: 'Checklist', page: 'checks' },
   bag: { label: 'Bag', page: 'others' }, survey: { label: 'General survey equipment', page: 'others' }, other: { label: 'Other', page: 'others' }
 };
-const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['pcs', 'PCs & Components'], ['laptops', 'Laptops & Tablets'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
+const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['pcs', 'PCs & Components'], ['laptops', 'Laptops & Tablets'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['monitor', 'Monitoring'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
 const PAGE_TYPES = { drones: ['drone'], batteries: ['battery'], sensors: ['sensor', 'dgps'], storage: ['storage'], pcs: ['pc', 'pcpart'], laptops: ['laptop', 'accessory'], stock: ['stock'], others: ['case', 'gcp', 'bag', 'survey', 'other'], boxes: ['box'] };
 const STORAGE_STATUS = ['Active', 'In use', 'Spare', 'Available', 'Under service', 'Damaged', 'Lost'];
 const STORAGE_KINDS = ['HDD', 'SSD', 'External HDD', 'External SSD', 'NVMe', 'Pen drive', 'SD card', 'Micro SD card', 'Card reader', 'Other'];
 const PC_PARTS = { Monitor: 'MON', Keyboard: 'KBD', Mouse: 'MOU', 'CPU / Processor': 'CPU', RAM: 'RAM', SSD: 'SSD', 'Hard disk': 'HDD', 'Graphics card': 'GPU', Motherboard: 'MBD', 'Power supply (SMPS)': 'PSU', Cabinet: 'CAB', 'Cooler / fan': 'FAN', 'Network / Wi-Fi card': 'NET', UPS: 'UPS', Webcam: 'CAM', Speaker: 'SPK', Headset: 'HDS', 'Cable / adapter': 'CBL', Other: 'OTH' };
 const LAP_PARTS = { Charger: 'CHG', Bag: 'BAG', 'Casing / cover': 'CSE', Mouse: 'MOU', Keyboard: 'KBD', 'Stylus / pen': 'PEN', 'Adapter / dongle': 'ADP', Cable: 'CBL', 'Screen guard': 'SGD', Stand: 'STD', Other: 'OTH' };
-const KITS = { pcpart: { host: 'pc', kinds: PC_PARTS }, accessory: { host: 'laptop', kinds: LAP_PARTS } };
-const partType = hostType => hostType === 'pc' ? 'pcpart' : 'accessory';
+const DRONE_PARTS = { Camera: 'CAM', LiDAR: 'LDR', 'Thermal sensor': 'THM', 'Other sensor': 'SEN', Payload: 'PL', Gimbal: 'GMB', 'SD card': 'SD', 'Card reader': 'CR', Charger: 'CHG', 'Charger connecting box': 'CBOX', 'Charger box wires': 'CBW', 'Remote controller': 'RC', 'Transmitter antenna': 'ANT', Tablet: 'TAB', 'GPS module': 'GPS', 'Payload antenna': 'PANT', 'Power & GNSS wire': 'PGW', Propellers: 'PROP', Motor: 'MTR', ESC: 'ESC', 'Flight controller': 'FC', Telemetry: 'TEL', 'Landing gear': 'LG', 'Carrying case': 'CASE', 'USB-C cable': 'USBC', 'USB-B cable': 'USBB', Cable: 'CBL', 'Screwdriver kit': 'TOOL', 'Fasteners (spare set)': 'FAS', 'Insulation tape': 'TAPE', 'Lens cloth': 'LCL', Other: 'OTH' };
+// every component of a computer or drone also sits on its checklist, with the same serial number
+async function syncHost(p) {
+  const h = p.linked && A(p.linked); if (!h) return;
+  attachRow(h, p); await persist(h);
+}
+// the parts on the LATRICS drone checklist sheet: [part, quantity note]
+const STD_P720 = [['Remote controller'], ['Transmitter antenna', 'Qty 4'], ['Propellers', '1 set'], ...Array(4).fill(['Motor']), ['Landing gear', '1 set'], ['Tablet'], ['Charger'], ['Charger connecting box'], ['Charger box wires'], ['Payload'], ['Payload antenna'], ['SD card'], ['Power & GNSS wire'], ['Lens cloth'], ['Card reader'], ['Insulation tape'], ['Screwdriver kit'], ['USB-C cable'], ['USB-B cable'], ['Fasteners (spare set)', '1 set'], ['Carrying case']];
+const STD_DRONE = [['Propellers', '1 set'], ...Array(4).fill(['Motor']), ['Landing gear'], ['Remote controller'], ['Tablet'], ['GPS module'], ['Charger'], ['Cable'], ['Camera'], ['Gimbal'], ['SD card'], ['Carrying case'], ['USB-C cable'], ['Screwdriver kit']];
+const ROW_ALIAS = { Motor: 'motors', Gimbal: 'gimbal & camera' };
+// put a part on its computer's / drone's checklist (same row if the checklist already has that item)
+function attachRow(h, p) {
+  h.checklist ||= [];
+  let row = h.checklist.find(c => c.part === p.id);
+  if (!row) {
+    const k = String(p.partKind).toLowerCase(), alias = ROW_ALIAS[p.partKind];
+    row = h.checklist.find(c => !c.part && [k, alias].includes(String(c.name).toLowerCase()));
+    if (!row) { row = { name: p.partKind, state: 'pending', note: '' }; h.checklist.push(row); }
+    row.part = p.id;
+  }
+  row.partName = p.name; row.serial = p.serial || '';
+}
+async function addStandardParts(id) {
+  const h = A(id); if (!h) return;
+  const std = (h.model || '').trim() && !/p720/i.test(h.model + h.name) ? STD_DRONE : STD_P720;
+  const have = {}; S.assets.filter(x => x.type === 'dronepart' && x.linked === h.id).forEach(x => have[x.partKind] = (have[x.partKind] || 0) + 1);
+  const todo = std.filter(([k]) => { if (have[k]) { have[k]--; return false; } return true; });
+  if (!todo.length) return alert('All standard parts are already added to this drone.');
+  if (!confirm('Add ' + todo.length + ' standard parts from the checklist to ' + h.name + '?\nYou can type the serial numbers afterwards, and delete any part this drone does not have.')) return;
+  document.body.style.cursor = 'wait';
+  for (const [kind, qty] of todo) {
+    const p = { id: await call('uid'), fitted: now(), type: 'dronepart', linked: h.id, partKind: kind, capacity: qty || '', model: '', serial: '', group: h.group || '', status: 'Available', location: h.location || '', logs: [], files: [], checklist: [] };
+    p.name = partName(p); await persist(p); S.assets.push(p); attachRow(h, p);
+  }
+  await persist(h); document.body.style.cursor = ''; await reload(); render();
+}
+// flight hours a drone part has flown since it was fitted
+function partHours(p) {
+  const h = A(p.linked); if (!h || h.type !== 'drone') return 0;
+  return Math.round((h.logs || []).filter(l => l.kind === 'flight' && (l.ts || '') >= (p.fitted || '')).reduce((s, l) => s + (parseFloat(l.hours) || 0), 0) * 100) / 100;
+}
+function monitorData() {
+  const by = t => S.assets.filter(a => a.type === t).sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+  const broken = S.assets.filter(a => a.wasOn).sort((a, b) => String(b.removedOn).localeCompare(String(a.removedOn)));
+  const drones = by('drone').map(d => ({ d, s: st(d), broken: broken.filter(x => x.wasOn === d.id).length, open: st(d).issues.length }));
+  const batts = by('battery').map(b => ({ b, cycles: st(b).cycles, info: battInfo(b), damage: (b.logs || []).filter(l => l.kind === 'damage').length }));
+  const issues = S.assets.flatMap(a => (a.checklist || []).filter(c => c.state === 'missing' || c.state === 'damaged').map(c => ({ a, c })));
+  const low = by('stock').filter(s => (parseFloat(s.qty) || 0) <= (parseFloat(s.minQty) || 0) && (parseFloat(s.minQty) || 0) > 0);
+  return { drones, batts, broken, issues, low };
+}
+function monitorPage() {
+  const m = monitorData(), stat = (n, l) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`, hrs = Math.round(m.drones.reduce((s, x) => s + x.s.hours, 0) * 100) / 100;
+  const row = (id, cells) => `<tr class="row" data-open="${id}">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+  const table = (title, heads, rows, empty) => `<h3>${title}</h3><div class="card" style="overflow:auto"><table><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr>${rows.join('') || `<tr><td colspan="${heads.length}" class="muted">${empty}</td></tr>`}</table></div>`;
+  return `<div class="grid" style="margin-bottom:14px">${['Inhouse', 'Client', 'Operational'].map(c => stat(m.drones.filter(x => x.d.category === c).length, c + ' drones')).join('')}${stat(hrs, 'Flight hours (all drones)')}${stat(m.drones.reduce((s, x) => s + x.s.flights, 0), 'Flights')}${stat(m.batts.reduce((s, x) => s + x.cycles, 0), 'Battery cycles')}${stat(m.batts.filter(x => x.cycles >= BATT_WARN).length, 'Batteries to watch')}${stat(m.broken.length, 'Broken / replaced parts')}${stat(m.issues.length, 'Open missing / damaged')}</div>
+<div class="bar"><button data-rep="monitor-csv">Export Excel (CSV)</button></div>
+${table('Drones', ['', 'Drone', 'Type', 'Flights', 'Hours', 'Out / returned', 'Last flight (date · place · pilot)', 'Last service', 'Delivered', 'Crashes', 'Parts broken', 'Open issues', 'Status'], m.drones.map(x => row(x.d.id, [thumb(x.d), `<b>${esc(x.d.name)}</b>`, esc(x.d.category), x.s.flights, x.s.hours, x.s.out + ' / ' + (x.d.logs || []).filter(l => l.kind === 'in').length, lastText(lastLog(x.d, ['flight'])), lastText(lastLog(x.d, ['service'])), lastText(lastLog(x.d, ['delivery', 'handover'])), x.s.crashes, x.broken, x.open ? `<span class="b bad">${x.open}</span>` : '0', badge(x.d.status)])), 'No drones yet')}
+${table('Batteries', ['Battery', 'Cycles', 'Last used', 'Used with drone', 'Damage records', 'Status'], m.batts.map(x => row(x.b.id, [thumb(x.b) + ' <b>' + esc(x.b.name) + '</b>', `<span class="b ${x.cycles >= BATT_MAX ? 'bad' : x.cycles >= BATT_WARN ? 'warn' : 'ok'}">${x.cycles}</span>`, esc(x.info.last || '-'), battDrones(x.info) || '-', x.damage, badge(x.b.status)])), 'No batteries yet')}
+${table('Broken, lost and replaced parts', ['Date', 'Part', 'Was on', 'Serial No.', 'What happened', 'Hours flown', 'Note'], m.broken.map(x => row(x.id, [esc(x.removedOn), esc(x.name), esc((A(x.wasOn) || {}).name), esc(x.serial), esc(x.why), esc(x.hoursUsed ?? ''), esc(x.note)])), 'Nothing broken or replaced yet')}
+${table('Missing / damaged right now', ['Item', 'Part', 'Serial No.', 'Condition', 'Note'], m.issues.map(x => row(x.a.id, [`<b>${esc(x.a.name)}</b>`, esc(x.c.partName || x.c.name), esc(x.c.serial), `<span class="b bad">${esc(x.c.state)}</span>`, esc(x.c.note)])), 'Nothing missing or damaged')}
+${table('Spares running low', ['Spare', 'In stock', 'Alert at'], m.low.map(x => row(x.id, [esc(x.name), esc(x.qty), esc(x.minQty)])), 'No spare is low')}`;
+}
+function monitorCsv() {
+  const m = monitorData();
+  return toCsv([['DRONES'], ['Drone', 'Flights', 'Flight hours', 'Crashes', 'Parts broken / replaced', 'Open issues'], ...m.drones.map(x => [x.d.name, x.s.flights, x.s.hours, x.s.crashes, x.broken, x.open]), [],
+    ['BATTERIES'], ['Battery', 'Cycles', 'Last used', 'Damage records'], ...m.batts.map(x => [x.b.name, x.cycles, x.info.last, x.damage]), [],
+    ['BROKEN / REPLACED'], ['Date', 'Part', 'Was on', 'Serial No.', 'What happened', 'Hours flown', 'Note'], ...m.broken.map(x => [x.removedOn, x.name, (A(x.wasOn) || {}).name, x.serial, x.why, x.hoursUsed, x.note])]);
+}
+// photos: take or pick one for a part; it shows in the lists, the checklist, Monitoring and on the scan page
+async function addPhoto(id) {
+  const a = A(id); if (!a) return;
+  const f = (await call('pickFiles')).find(x => x.mime.startsWith('image/')); if (!f) return;
+  (a.files ||= []).unshift(await call('upload', f)); await persist(a); await reload(); render();
+}
+// many photos at once: each file is named after its item (name, serial or UIN), e.g. "LAT-PC-01-MON.jpg"
+async function bulkPhotos() {
+  const f = (await call('pickFiles')).filter(x => x.mime.startsWith('image/')); if (!f.length) return;
+  const key = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), idx = {};
+  S.assets.forEach(a => [a.serial, a.uin, a.name].forEach(k => { if (key(k)) idx[key(k)] = a.id; }));
+  const hits = {}, missed = [];
+  document.body.style.cursor = 'wait';
+  for (const x of f) {
+    const base = x.name.replace(/\.[^.]+$/, ''), id = idx[key(base)] || idx[key(base.replace(/[ _]*\(?\d\)?$/, ''))];
+    if (!id) { missed.push(x.name); continue; }
+    (hits[id] ||= []).push(await call('upload', x));
+  }
+  for (const id in hits) { const a = A(id); a.files = [...hits[id], ...(a.files || [])]; await persist(a); }
+  document.body.style.cursor = ''; await reload(); render();
+  alert(Object.values(hits).reduce((n, l) => n + l.length, 0) + ' photo(s) added.' + (missed.length ? '\n\nNo item with this name, serial or UIN:\n' + missed.slice(0, 20).join('\n') : ''));
+}
+// last time something happened to a drone
+const lastLog = (a, kinds) => [...(a.logs || [])].filter(l => kinds.includes(l.kind)).sort((x, y) => String(y.ts).localeCompare(String(x.ts)))[0];
+const lastText = l => l ? esc([String(l.ts || '').slice(0, 10), l.location, l.pilot].filter(Boolean).join(' · ')) : '-';
+// spares: a stock item with the same name as the part (e.g. "SD card") is its spare
+const simple = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
+const spareFor = kind => kind === 'Other' ? null : S.assets.find(x => x.type === 'stock' && simple(x.name) === simple(kind));
+function spareCell(kind) {
+  const s = spareFor(kind); if (!s) return '<span class="muted">not tracked</span>';
+  const n = parseFloat(s.qty) || 0;
+  return `<span class="b ${n <= 0 ? 'bad' : n <= (parseFloat(s.minQty) || 0) ? 'warn' : 'ok'}">${n} ${esc(s.unit || 'pcs')}</span>`;
+}
+async function takeStock(id, note) {
+  const s = A(id); if (!s) return;
+  s.qty = Math.max(0, (parseFloat(s.qty) || 0) - 1); await persist(s);
+  await call('addLog', [s, { id: await call('uid'), ts: now(), kind: 'stockout', notes: note }]);
+}
+async function makeSpareList(id) {
+  const kinds = [...new Set(S.assets.filter(x => x.linked === id && KITS[x.type]).map(x => x.partKind))].filter(k => k !== 'Other' && !spareFor(k));
+  if (!kinds.length) return alert('Every part here already has a stock line (or no parts are added yet).');
+  if (!confirm('Add ' + kinds.length + ' spare lines to Parts & Stock? Then type how many spares you have of each.')) return;
+  for (const k of kinds) { const s = { id: await call('uid'), type: 'stock', name: k, category: 'Other', qty: 0, unit: 'pcs', minQty: 1, group: '', logs: [], files: [], checklist: [] }; await persist(s); }
+  await reload(); view = { page: 'stock', id: null, tab: 'details', q: '', cat: '', st: '' }; render();
+}
+// broken / lost part: keep the history, and optionally put the spare or new one in its place
+function replaceDialog(id) {
+  const p = A(id); if (!p) return;
+  const stock = S.assets.filter(x => x.type === 'stock');
+  document.getElementById('tplmodal')?.remove();
+  const m = document.createElement('div'); m.id = 'tplmodal';
+  m.innerHTML = `<div class="mbox" style="max-width:460px"><div class="mhead"><b style="font-size:17px">Broken / replace: ${esc(p.name)}</b><button data-tplclose="1">✕</button></div>
+<div style="padding:14px 18px" class="form" id="rp"><div><label>What happened</label><select id="rp_why"><option>Broken</option><option>Damaged</option><option>Lost</option><option>Worn out</option></select></div>
+<div><label>Replacement</label><select id="rp_from"><option value="new">New one / spare in hand</option>${stock.map(x => `<option value="${x.id}" ${spareFor(p.partKind)?.id === x.id && parseFloat(x.qty) > 0 ? 'selected' : ''}>From stock: ${esc(x.name)} (${esc(x.qty)} left)</option>`).join('')}<option value="none">No replacement yet</option></select></div>
+<div><label>Serial No. of replacement</label><input id="rp_serial"></div><div><label>Brand / model</label><input id="rp_model" value="${esc(p.model || '')}"></div>
+<div class="w"><label>Note</label><input id="rp_note" placeholder="Where / how it happened"></div><div class="w"><button class="p" id="rp_save">Save</button></div></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector('#rp_save').onclick = () => saveReplace(p, { why: $('#rp_why').value, from: $('#rp_from').value, serial: $('#rp_serial').value.trim(), model: $('#rp_model').value.trim(), note: $('#rp_note').value.trim() });
+}
+async function saveReplace(p, r) {
+  const h = A(p.linked); if (!h) return;
+  document.getElementById('tplmodal')?.remove();
+  const name = p.name, day = now().slice(0, 10), type = p.type;
+  const old = { ...p, name: name + ' (old ' + day + ')', status: r.why === 'Lost' ? 'Lost' : 'Damaged', linked: '', wasOn: h.id, removedOn: day, why: r.why, note: r.note, hoursUsed: partHours(p) };
+  delete old.logs; await persist(old);
+  let np = null;
+  if (r.from !== 'none') {
+    np = { id: await call('uid'), fitted: now(), type, linked: h.id, name, partKind: p.partKind, capacity: p.capacity || '', brand: p.brand || '', model: r.model, serial: r.serial, group: h.group || '', status: 'In use', location: h.location || '', replaced: p.id, logs: [], files: [], checklist: [] };
+    await persist(np);
+  }
+  h.checklist ||= [];
+  const row = h.checklist.find(c => c.part === p.id);
+  if (row) { if (np) { row.part = np.id; row.serial = np.serial; row.state = 'ok'; row.note = r.why + ' - replaced ' + day; } else { row.state = r.why === 'Lost' ? 'missing' : 'damaged'; row.note = r.note || r.why; } }
+  await persist(h);
+  const spare = r.from !== 'new' && r.from !== 'none' ? A(r.from) : null;
+  if (spare) await takeStock(spare.id, 'Used as replacement for ' + name);
+  const text = p.partKind + ' ' + r.why.toLowerCase() + ' (S/N ' + (p.serial || '-') + ')' + (np ? ', replaced with S/N ' + (r.serial || '-') + (spare ? ' from stock' : '') : ', not replaced yet') + (r.note ? '. ' + r.note : '');
+  await call('addLog', [h, { id: await call('uid'), ts: now(), kind: 'damage', notes: text }]);
+  view.id = h.id; view.tab = 'parts'; await reload(); render();
+}
+function oldParts(h) {
+  const list = S.assets.filter(x => x.wasOn === h.id);
+  return list.length ? `<h3>Broken / replaced parts</h3><table><tr><th>Part</th><th>Serial No.</th><th>What happened</th><th>Date</th><th>Note</th></tr>${list.map(x => `<tr class="row" data-open="${x.id}"><td>${esc(x.name)}</td><td>${esc(x.serial)}</td><td>${esc(x.why)}</td><td>${esc(x.removedOn)}</td><td>${esc(x.note)}</td></tr>`).join('')}</table>` : '';
+}
+// stickers: QR labels for things big enough to take one, short text strips for tiny things
+const TINY = ['SD card', 'Propellers', 'Motor', 'Fasteners (spare set)', 'Insulation tape', 'Lens cloth', 'USB-C cable', 'USB-B cable', 'Cable', 'Power & GNSS wire', 'Charger box wires', 'Transmitter antenna', 'Payload antenna', 'RAM', 'SSD'];
+async function printStickers(id) {
+  const h = A(id); if (!h) return;
+  const parts = S.assets.filter(x => x.linked === h.id && KITS[x.type]).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const big = [h, ...parts.filter(x => !TINY.includes(x.partKind))], tiny = parts.filter(x => TINY.includes(x.partKind));
+  const cards = [];
+  for (const x of big) cards.push(`<div class="s"><img src="${await api.call('qr', `${S.base}/#/a/${x.id}`)}"><div><b>${esc(x.name)}</b><br>${esc(x.partKind || TYPES[x.type].label)}${x.serial ? '<br>S/N ' + esc(x.serial) : ''}<br><i>LATRICS</i></div></div>`);
+  const html = `<html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{font:9pt "Segoe UI",Arial,sans-serif;margin:0}h3{font-size:11pt;margin:4mm 0 2mm}p{margin:0 0 2mm;color:#555}
+.g{display:flex;flex-wrap:wrap;gap:2mm}.s{width:60mm;height:28mm;border:0.3mm dashed #888;display:flex;align-items:center;gap:2mm;padding:1mm;box-sizing:border-box;break-inside:avoid;overflow:hidden}.s img{width:25mm;height:25mm}.s i{color:#c8231a;font-style:normal;font-weight:700}
+.t{width:32mm;height:9mm;border:0.3mm dashed #888;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:6.5pt;break-inside:avoid;overflow:hidden;white-space:nowrap}</style></head><body>
+<h3>QR stickers - ${esc(h.name)}</h3><p>Cut on the dotted lines. Print at 100% size (no "fit to page").</p><div class="g">${cards.join('')}</div>
+${tiny.length ? `<h3>Small code strips</h3><p>For tiny items: stick on the pouch, cable or SD card case. Motors: stick on the arm under the motor, never on the motor or propeller blade.</p><div class="g">${tiny.map(x => `<div class="t"><b>${esc(x.name)}</b>${x.serial ? 'S/N ' + esc(x.serial) : esc(x.partKind)}</div>`).join('')}</div>` : ''}</body></html>`;
+  await call('savePdf', { name: 'stickers-' + String(h.name).replace(/[^\w-]+/g, '_') + '.pdf', html });
+}
+// dispatch checklist: one row per component / battery / sensor of the drone, with its serial number
+function addCompRows(chk, drone) {
+  if (!drone || drone.type !== 'drone') return;
+  S.assets.filter(x => x.linked === drone.id && ['dronepart', 'battery', 'sensor', 'dgps'].includes(x.type)).sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })).forEach(x => {
+    if (chk.items.some(i => i.id === x.name)) return;
+    chk.items.push({ id: x.name, cat: 'Components & Serial Numbers', name: x.partKind || TYPES[x.type].label, req: '1', have: '', state: '', cond: '', remarks: x.serial ? 'S/N ' + x.serial : '' });
+  });
+}
+const KITS = { dronepart: { host: 'drone', kinds: DRONE_PARTS }, pcpart: { host: 'pc', kinds: PC_PARTS }, accessory: { host: 'laptop', kinds: LAP_PARTS } };
+const partType = hostType => hostType === 'drone' ? 'dronepart' : hostType === 'pc' ? 'pcpart' : 'accessory';
 // a part is named after its computer: LAT-PC-01-MON, LAT-PC-01-RAM, LAT-PC-01-RAM2 ...
 function partName(p) {
   const host = p.linked && A(p.linked); if (!host) return null;
@@ -87,16 +262,22 @@ function nextId(prefix, width) {
 const diskId = kind => nextId('LIPL-' + (DISK_CODE[kind] || 'STG') + '-' + String(new Date().getFullYear()).slice(2) + '-', 3);
 function tabParts(h) {
   const t = partType(h.type), list = S.assets.filter(x => x.type === t && x.linked === h.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  return `<div class="bar noprint"><select id="pk_kind" style="max-width:220px">${Object.keys(KITS[t].kinds).map(k => `<option>${k}</option>`).join('')}</select><input id="pk_model" placeholder="Brand / model" style="max-width:220px"><input id="pk_serial" placeholder="Serial number" style="max-width:220px"><button class="p" data-addpart="${h.id}">+ Add</button></div>
-<p class="muted">The name is made from this computer’s name, for example <b>${esc(h.name)}-${Object.values(KITS[t].kinds)[0]}</b>. Click a row to open it.</p>
-<table><tr><th>Name</th><th>Item</th><th>Brand / model</th><th>Serial No.</th><th>Status</th></tr>${list.map(x => `<tr class="row" data-open="${x.id}"><td><b>${esc(x.name)}</b></td><td>${esc(x.partKind)}</td><td>${esc([x.brand, x.model].filter(Boolean).join(' '))}</td><td>${esc(x.serial)}</td><td>${badge(x.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing added yet</td></tr>'}</table>`;
+  return `<div class="bar noprint"><select id="pk_kind" style="max-width:220px">${Object.keys(KITS[t].kinds).map(k => `<option>${k}</option>`).join('')}</select><input id="pk_model" placeholder="Brand / model" style="max-width:220px"><input id="pk_serial" placeholder="Serial number" style="max-width:220px"><select id="pk_from" style="max-width:240px" title="Take it out of stock"><option value="">Not from stock</option>${S.assets.filter(x => x.type === 'stock').map(x => `<option value="${x.id}">From stock: ${esc(x.name)} (${esc(x.qty)})</option>`).join('')}</select><button class="p" data-addpart="${h.id}">+ Add</button></div>
+<div class="bar noprint">${h.type === 'drone' ? `<button data-stdparts="${h.id}">+ Add standard parts from checklist</button>` : ''}<button data-stickers="${h.id}">Print stickers (PDF)</button><button data-mkspares="${h.id}">Make spare stock list</button></div>
+<p class="muted">The name is made from this item’s name, for example <b>${esc(h.name)}-${Object.values(KITS[t].kinds)[0]}</b>. Click a row to open it.</p>
+<table><tr><th>Photo</th><th>Name</th><th>Item</th><th>Brand / model</th><th>Serial No.</th><th>Status</th><th>Spare in stock</th>${h.type === 'drone' ? '<th>Hours flown</th>' : ''}<th></th></tr>${list.map(x => `<tr class="row" data-open="${x.id}"><td>${(x.files || []).some(f => f.mime.startsWith('image/')) ? thumb(x) : `<button class="s" data-addphoto="${x.id}">Add photo</button>`}</td><td><b>${esc(x.name)}</b></td><td>${esc(x.partKind)}</td><td>${esc([x.brand, x.model].filter(Boolean).join(' '))}</td><td>${esc(x.serial)}</td><td>${badge(x.status)}</td><td>${spareCell(x.partKind)}</td>${h.type === 'drone' ? `<td>${partHours(x)}</td>` : ''}<td><button class="s" data-replace="${x.id}">Broken / replace</button></td></tr>`).join('') || '<tr><td colspan="10" class="muted">Nothing added yet</td></tr>'}</table>${oldParts(h)}${h.type === 'drone' ? linkedTable(h) : ''}`;
+}
+function linkedTable(h) {
+  const list = S.assets.filter(x => x.linked === h.id && ['battery', 'sensor', 'dgps'].includes(x.type)).sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+  return list.length ? `<h3>Batteries and sensors linked to this drone</h3><table><tr><th>Name</th><th>Item</th><th>Serial No.</th><th>Status</th></tr>${list.map(x => `<tr class="row" data-open="${x.id}"><td><b>${esc(x.name)}</b></td><td>${esc(TYPES[x.type].label)}</td><td>${esc(x.serial)}</td><td>${badge(x.status)}</td></tr>`).join('')}</table>` : '';
 }
 async function addPart(hostId) {
   const h = A(hostId); if (!h) return;
   const type = partType(h.type);
-  const p = { id: await call('uid'), type, linked: h.id, partKind: $('#pk_kind').value, model: $('#pk_model').value.trim(), serial: $('#pk_serial').value.trim(), group: h.group || '', status: h.status || 'In use', location: h.location || '', logs: [], files: [], checklist: [] };
+  const p = { id: await call('uid'), fitted: now(), type, linked: h.id, partKind: $('#pk_kind').value, model: $('#pk_model').value.trim(), serial: $('#pk_serial').value.trim(), group: h.group || '', status: h.status || 'In use', location: h.location || '', logs: [], files: [], checklist: [] };
   p.name = partName(p);
-  await persist(p); await reload(); render();
+  const from = $('#pk_from').value;
+  await persist(p); S.assets.push(p); await syncHost(p); if (from) await takeStock(from, 'Issued to ' + p.name); await reload(); render();
 }
 const STOCK_CATS = ['Electronics', 'PCB Board', 'Frame', '3D print Parts', 'Connectors', 'Screws', 'Wires & Cables', 'Other'];
 const CHECK = {
@@ -111,6 +292,7 @@ const GRP = F('group', 'Group – client or team (only they can see this)');
 const COMMON_END = [GRP, F('status', 'Status', 'select', STATUSES), F('location', 'Current location'), F('notes', 'Notes', 'area')];
 const FIELDS = {
   pc: [F('name', 'PC name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
+  dronepart: [F('linked', 'Belongs to drone', 'host', 'drone'), F('partKind', 'Component', 'select', Object.keys(DRONE_PARTS)), F('name', 'Name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('capacity', 'Size / specs'), ...COMMON_END],
   pcpart: [F('linked', 'Belongs to PC', 'host', 'pc'), F('partKind', 'Part', 'select', Object.keys(PC_PARTS)), F('name', 'Name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('capacity', 'Size / specs'), ...COMMON_END],
   laptop: [F('name', 'Asset ID / name'), F('pcType', 'Type', 'select', ['Laptop', 'Tablet']), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
   accessory: [F('linked', 'Belongs to laptop / tablet', 'host', 'laptop'), F('partKind', 'Accessory', 'select', Object.keys(LAP_PARTS)), F('name', 'Name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('capacity', 'Size / specs'), ...COMMON_END],
@@ -130,6 +312,7 @@ const st = a => S.stats[a.id] || { flights: 0, hours: 0, out: 0, crashes: 0, cyc
 const badge = s => `<span class="b ${s === 'Available' ? 'ok' : s === 'Damaged' || s === 'Lost' ? 'bad' : s ? 'warn' : ''}">${esc(s || '-')}</span>`;
 const sevBadge = s => `<span class="b ${s === 'Critical' || s === 'High' ? 'bad' : s === 'Medium' ? 'warn' : ''}">${esc(s)}</span>`;
 const IC = {
+  monitor: '<path d="M3 12h4l2.5-7 4 14 2.5-7h5"/>',
   pcs: '<rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M9.500 14v4M6 19h7"/><rect x="18" y="4" width="3.500" height="15" rx="1"/>',
   laptops: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   dash: '<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
@@ -150,7 +333,7 @@ const IC = {
   out: '<path d="M10 17l5-5-5-5M15 12H3M13 4h7v16h-7"/>'
 };
 const svgI = (k, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${w ? ` width="${w}" height="${w}"` : ''}>${IC[k] || IC.others}</svg>`;
-const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes', pc: 'pcs', pcpart: 'pcs', laptop: 'laptops', accessory: 'laptops' };
+const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes', pc: 'pcs', pcpart: 'pcs', laptop: 'laptops', accessory: 'laptops', dronepart: 'drones' };
 const droneArt = (cls = '') => `<svg class="${cls}" viewBox="0 0 260 150" fill="none"><g stroke="#cfe8ff" stroke-width="5" stroke-linecap="round"><path d="M70 62L108 78M190 62L152 78M70 100L108 86M190 100L152 86"/></g>
 <rect x="100" y="68" width="60" height="28" rx="12" fill="#eaf4ff"/><rect x="112" y="74" width="36" height="16" rx="8" fill="#d9291c"/><circle cx="130" cy="82" r="5" fill="#ff8a80"/><path d="M118 98l-6 14M142 98l6 14M108 112h14M138 112h14" stroke="#cfe8ff" stroke-width="4" stroke-linecap="round"/>
 ${[[56, 52], [204, 52], [56, 108], [204, 108]].map(([x, y]) => `<g><circle cx="${x}" cy="${y}" r="5" fill="#eaf4ff"/><ellipse class="rot" cx="${x}" cy="${y - 5}" rx="30" ry="4.5" fill="#ffffffcc"/></g>`).join('')}</svg>`;
@@ -160,8 +343,8 @@ const thumb = a => { const f = (a.files || []).find(f => f.mime.startsWith('imag
 async function reload() { S = await call('getState'); }
 const ADMIN_ONLY = ['reports', 'team'];
 function nav() {
-  const pages = PAGES.filter(p => ROLE === 'admin' || (!ADMIN_ONLY.includes(p[0]) && !(ROLE === 'client' && ['checks', 'maint', 'pilots'].includes(p[0]))));
-  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `${({ dash: '<div class="navh">Overview</div>', drones: '<div class="navh">Equipment</div>', checks: '<div class="navh">Operations</div>', reports: '<div class="navh">Administration</div>', help: ROLE === 'admin' ? '' : '<div class="navh">Support</div>' })[k] || ''}<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}${k === 'team' && REQUESTS && REQUESTS.length ? ' (' + REQUESTS.length + ')' : ''}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
+  const pages = PAGES.filter(p => ROLE === 'admin' || (!ADMIN_ONLY.includes(p[0]) && !(ROLE === 'client' && ['monitor', 'checks', 'maint', 'pilots'].includes(p[0]))));
+  $('#nav').innerHTML = BRAND + pages.map(([k, l]) => `${({ dash: '<div class="navh">Overview</div>', drones: '<div class="navh">Equipment</div>', monitor: '<div class="navh">Operations</div>', reports: '<div class="navh">Administration</div>', help: ROLE === 'admin' ? '' : '<div class="navh">Support</div>' })[k] || ''}<a data-nav="${k}" class="${view.page === k ? 'on' : ''}">${svgI(k)}<span>${l}${k === 'team' && REQUESTS && REQUESTS.length ? ' (' + REQUESTS.length + ')' : ''}</span></a>`).join('') + `<div class="sp"></div><a data-rep="signout">${svgI('out')}<span>Log out</span></a><div style="padding:8px 16px 0;font-size:11px;opacity:.6;position:relative">www.latrics.com · sales@latrics.com</div><div style="padding:6px 16px 4px;font-size:11px;opacity:.7">${esc(Cloud.email() || '')}<br>${esc(ROLE || '')}</div>`;
 }
 let lastKey = '';
 function render() {
@@ -171,7 +354,7 @@ function render() {
   if (view.id && view.page === 'projects') { const p = P(view.id); html = projectDetail(p); bn = p ? banner(p.name, 'Project', 'drone') : ''; }
   else if (view.id) { const a = A(view.id); html = detail(a); bn = a ? banner(a.name, (TYPES[a.type] || {}).label || 'Item', ({ battery: 'battery', storage: 'disk', stock: 'stock', box: 'box', case: 'box', bag: 'box', gcp: 'box', survey: 'box', other: 'box', sensor: 'sensor', dgps: 'sensor', checklist: 'check' })[a.type] || 'drone') : ''; }
   else if (view.page === 'dash') html = myWork() + dash();
-  else { html = ({ projects, reports, team, checks: checksPage, maint: maintPage, pilots: pilotsPage, storage: storagePage, stock: stockPage, help: () => helpPage() }[view.page]?.() || list(view.page)); const b = BANNER[view.page]; bn = b ? banner(b[0], b[1], b[2]) : ''; }
+  else { html = ({ projects, reports, team, monitor: monitorPage, checks: checksPage, maint: maintPage, pilots: pilotsPage, storage: storagePage, stock: stockPage, help: () => helpPage() }[view.page]?.() || list(view.page)); const b = BANNER[view.page]; bn = b ? banner(b[0], b[1], b[2]) : ''; }
   m.classList.toggle('still', same); m.innerHTML = bn + html; if (!same) pageWipe();
   if (view.id && view.tab === 'qr') loadQR();
   applyRole();
@@ -183,7 +366,7 @@ function chkZone() { if (ROLE !== 'site') return false; const a = view.id ? A(vi
 function applyRole() {
   if (ROLE === 'admin') return;
   if (chkZone()) { document.querySelectorAll('#main [data-del],#main [data-delproj]').forEach(b => b.style.display = 'none'); if (MYWORK && !view.id) document.querySelectorAll('#main [data-chk^="new:"]').forEach(b => b.style.display = 'none'); return; }   // team members can fill checklists (not delete them)
-  const keep = '[data-chk="newfor"],[data-pilot],[data-pl],[data-nav],[data-back],[data-tab],[data-open],[data-csv],[data-report],[data-qr-pdf],[data-seen],[data-helppdf],[data-proj],[data-log-add],[data-log-photo],[data-rep="storage-csv"],[data-rep="stock-csv"]';
+  const keep = '[data-chk="newfor"],[data-pilot],[data-pl],[data-nav],[data-back],[data-tab],[data-open],[data-csv],[data-report],[data-qr-pdf],[data-seen],[data-helppdf],[data-proj],[data-log-add],[data-log-photo],[data-rep="storage-csv"],[data-rep="stock-csv"],[data-rep="monitor-csv"]';
   document.querySelectorAll('#main button').forEach(b => { if (!b.matches(keep)) b.style.display = 'none'; });
   if (ROLE !== 'site') document.querySelectorAll('#logform').forEach(f => f.style.display = 'none');
   document.querySelectorAll('#main input,#main select,#main textarea').forEach(el => {
@@ -377,7 +560,8 @@ function detail(a) {
   if (a.type === 'stock') tabs.splice(1, 1);
   if (a.type === 'pc') tabs.splice(1, 0, ['parts', 'Components & accessories']);
   if (a.type === 'laptop') tabs.splice(1, 0, ['parts', 'Accessories']);
-  if (view.tab === 'parts' && a.type !== 'pc' && a.type !== 'laptop') view.tab = 'details';
+  if (a.type === 'drone') tabs.splice(1, 0, ['parts', 'Components & serial numbers']);
+  if (view.tab === 'parts' && !['pc', 'laptop', 'drone'].includes(a.type)) view.tab = 'details';
   if (a.type === 'stock' && view.tab === 'checklist') view.tab = 'details';
   const s = st(a);
   return `<div class="bar"><button data-back="1">← Back</button><h2 style="margin:0">${esc(a.name)}</h2>${a.type === 'stock' ? stockBadge(a) : a.type === 'storage' ? storageBadge(a.status) : badge(a.status)}<span style="flex:1"></span>
@@ -401,13 +585,13 @@ function tabDetails(a) {
 function tabCheck(a) {
   const c = a.checklist || [];
   return `<div class="bar noprint"><button data-ck-add="1">+ Add item</button><button data-ck-allok="1">Mark all OK</button><button class="p" data-ck-record="1">Record inspection in history</button></div>
-<table><tr><th>Item</th><th style="width:150px">Condition</th><th style="width:110px">Severity</th><th>Note</th><th style="width:130px">Photo</th><th></th></tr>
-${c.map((x, i) => `<tr><td><input data-ck="${i}:name" value="${esc(x.name)}"></td>
+<table><tr><th>Item</th><th style="width:170px">Serial No.</th><th style="width:150px">Condition</th><th style="width:110px">Severity</th><th>Note</th><th style="width:130px">Photo</th><th></th></tr>
+${c.map((x, i) => `<tr><td><input data-ck="${i}:name" value="${esc(x.name)}">${x.partName ? `<br><span class="muted">${esc(x.partName)}</span>` : ''}</td><td><input data-ck="${i}:serial" value="${esc(x.serial || '')}" placeholder="Serial number"></td>
 <td><select data-ck="${i}:state">${['pending', 'ok', 'missing', 'damaged'].map(o => `<option ${o === x.state ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
 <td><select data-ck="${i}:sev">${['', 'Low', 'Medium', 'High', 'Critical'].map(o => `<option ${o === (x.sev || '') ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
 <td><input data-ck="${i}:note" value="${esc(x.note || '')}" placeholder="Details"></td>
-<td>${x.photo ? `<img class="photo" src="${x.photo}" data-ck-view="${i}"> <button class="s" data-ck-photo-del="${i}">✕</button>` : `<button class="s" data-ck-photo="${i}">Add photo</button>`}</td>
-<td><button class="s d" data-ck-del="${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No checklist items</td></tr>'}</table>`;
+<td>${x.photo ? `<img class="photo" src="${x.photo}" data-ck-view="${i}"> <button class="s" data-ck-photo-del="${i}">✕</button>` : x.part && A(x.part) && (A(x.part).files || []).some(f => f.mime.startsWith('image/')) ? thumb(A(x.part)) : `<button class="s" data-ck-photo="${i}">Add photo</button>`}</td>
+<td><button class="s d" data-ck-del="${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No checklist items</td></tr>'}</table>`;
 }
 const KINDS = { flight: 'Flight', out: 'Taken outside', in: 'Returned', service: 'Service', delivery: 'Delivered to client', handover: 'Handover', damage: 'Damage / missing', cycle: 'Battery charge cycle', inspection: 'Inspection', note: 'Note', stockin: 'Stock added', stockout: 'Stock used / removed' };
 let PENDING_PHOTO = '';
@@ -442,7 +626,7 @@ function tabContents(a) {
 const LOGO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="22" fill="#0b2a4a"/><g stroke="#38b6ff" stroke-width="5" fill="none" stroke-linecap="round"><circle cx="30" cy="30" r="13"/><circle cx="90" cy="30" r="13"/><path d="M40 40l14 14M80 40L66 54"/></g><rect x="48" y="50" width="24" height="14" rx="6" fill="#fff"/><text x="60" y="94" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="800" font-size="19" fill="#fff" letter-spacing="1">LATRICS</text></svg>`);
 const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 // Centre badge icons per item type (drawn in LATRICS red)
-const QR_ICON = { drone: ['drones', 'DRONE'], battery: ['batteries', 'BATTERY'], sensor: ['sensors', 'SENSOR'], dgps: ['sensors', 'DGPS'], storage: ['storage', 'DISK'], stock: ['stock', 'STOCK'], box: ['boxes', 'BOX'], project: ['projects', 'PROJECT'], pc: ['pcs', 'PC'], pcpart: ['pcs', 'PC PART'], laptop: ['laptops', 'LAPTOP'], accessory: ['laptops', 'ACCESSORY'] };
+const QR_ICON = { drone: ['drones', 'DRONE'], battery: ['batteries', 'BATTERY'], sensor: ['sensors', 'SENSOR'], dgps: ['sensors', 'DGPS'], storage: ['storage', 'DISK'], stock: ['stock', 'STOCK'], box: ['boxes', 'BOX'], project: ['projects', 'PROJECT'], pc: ['pcs', 'PC'], pcpart: ['pcs', 'PC PART'], laptop: ['laptops', 'LAPTOP'], accessory: ['laptops', 'ACCESSORY'], dronepart: ['drones', 'DRONE PART'] };
 const iconImg = (k) => loadImg('data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="#DA291C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${IC[k] || IC.others}</svg>`));
 // QR label: a dark LATRICS badge with a gradient QR (rounded dots), round centre badge showing the item's icon,
 // logo, item name and "scan for live details". The QR itself only holds the item's address, so it never goes out of date.
@@ -901,7 +1085,7 @@ function showIntro() {
 }
 
 // ---------- animated banner on every page ----------
-const BANNER = { pcs: ['PCs & Components', 'Every desktop with its monitor, keyboard, mouse and internal parts.', 'disk'], laptops: ['Laptops & Tablets', 'Who has each laptop or tablet, with charger, bag and other accessories.', 'disk'], drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
+const BANNER = { monitor: ['Monitoring', 'Flight hours, battery cycles, broken and replaced parts in one place.', 'drone'], pcs: ['PCs & Components', 'Every desktop with its monitor, keyboard, mouse and internal parts.', 'disk'], laptops: ['Laptops & Tablets', 'Who has each laptop or tablet, with charger, bag and other accessories.', 'disk'], drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
 function pageHead(title, sub) { return `<div class="pghead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="dt">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>`; }
 function banner(title, sub) { return pageHead(title, sub); }
 
@@ -959,7 +1143,7 @@ function chkMake(key, link) {
   const T = CHK_TPL[key], today = now().slice(0, 10);
   const a = { id: '', type: 'checklist', tpl: key, name: T.label + ' - ' + today, doc: T.doc, rev: '1.0', date: today, model: T.model, uas: '', client: '', checkedBy: Cloud.email() || '', linked: '', items: T.items.map(chkItem), overall: '', packedBy: '', verifiedDate: '', general: '', so: { issued: { n: '', d: '' }, received: { n: '', d: '' }, verified: { n: '', d: '' } }, status: 'Draft', logs: [], files: [], checklist: [] };
   a.group = (link && link.group) || ((S.assets.find(x => x.group) || {}).group) || '';   // so team members (who only see their own group) can see it
-  if (link) { a.linked = link.id; a.uas = link.uin || link.serial || link.name || ''; a.model = link.model || a.model; a.client = link.owner || link.custodian || ''; a.name = T.label + ' - ' + link.name + ' - ' + today; }
+  if (link) { a.linked = link.id; a.uas = link.uin || link.serial || link.name || ''; a.model = link.model || a.model; a.client = link.owner || link.custodian || ''; a.name = T.label + ' - ' + link.name + ' - ' + today; addCompRows(a, link); }
   return a;
 }
 async function chkNew(key, link) { const a = chkMake(key, link); a.group = ROLE === 'site' ? (MYGROUPS.includes(link && link.group) ? link.group : MYGROUPS[0] || '') : ((link && link.group) || ''); a.id = await call('uid'); await persist(a); await reload(); view = { page: 'checks', id: a.id, tab: 'details', q: '', cat: '', st: '' }; render(); }
@@ -995,7 +1179,7 @@ function chkChange(a, t) {
   const d = t.dataset; let redraw = false;
   if (d.cf !== undefined) {
     a[d.cf] = t.value;
-    if (d.cf === 'linked') { const x = A(t.value); if (x) { a.uas = x.uin || x.serial || x.name || a.uas; a.model = x.model || a.model; a.client = x.owner || x.custodian || a.client; } redraw = true; }
+    if (d.cf === 'linked') { const x = A(t.value); if (x) { a.uas = x.uin || x.serial || x.name || a.uas; a.model = x.model || a.model; a.client = x.owner || x.custodian || a.client; addCompRows(a, x); } redraw = true; }
   } else if (d.ci !== undefined) {
     const [i, k] = d.ci.split(':'), it = a.items[+i]; it[k] = t.value;
     if (k === 'state') { if (t.value === 'OK') { if (!it.cond) it.cond = 'Good'; if (it.have === '') it.have = (String(it.req).match(/^\d+/) || ['1'])[0]; } if (t.value === 'Missing') it.have = '0'; redraw = true; }
@@ -1206,7 +1390,7 @@ function reports() {
 <div class="card"><h3 style="margin-top:0">Import hard-disk register, parts stock &amp; project workbooks (Excel)</h3>
 <p><b>Project workbook</b> (e.g. <i>Mumbai Oblique Status.xlsx</i>): reads the <b>MISSION LOGS</b> sheet and creates the project, its drones (LAT-006, LAT-003 …), every battery pack, each flight with hours / pilot / area / pass-fail, and a charge cycle per pack per flight. The Trinity sheet and Trinity drone rows are skipped. Model, serial and capacity are left blank for you to add; re-importing never overwrites what you typed.</p>
 <p>Pick your <b>TRACKING.xlsx</b> (Device ID, Type, Brand, Capacity, Serial No., Project / Custodian, Status, Date of taken / return, Remarks) and/or your <b>Inventory stock .xlsx</b> (sheets Parts, Connectors, Screws – Category / Name / Qty). The sheets are detected automatically. Quantities like “10+8” are added up (the original text is kept as a note). Re-importing updates items and never duplicates.</p>
-<div class="bar"><button class="p" data-rep="load-seed">Load my Excel data (disks, stock, Mumbai Oblique)</button><button data-rep="imp-wb">Import another Excel file</button><button data-rep="storage-csv">Export hard disks (CSV)</button><button data-rep="stock-csv">Export stock (CSV)</button></div></div>
+<div class="bar"><button data-rep="bulk-photos">Add many photos</button><button class="p" data-rep="load-seed">Load my Excel data (disks, stock, Mumbai Oblique)</button><button data-rep="imp-wb">Import another Excel file</button><button data-rep="storage-csv">Export hard disks (CSV)</button><button data-rep="stock-csv">Export stock (CSV)</button></div></div>
 <div class="card"><h3 style="margin-top:0">Import flight data from your flying software</h3>
 <p>Export the flight log (flight time, battery, pilot, place) from your flying software as <b>Excel or CSV</b>, then import it here. Each flight is added to the right drone (matched by serial / UIN / name), flight hours and counts update automatically, and the battery gets a charge cycle. Importing the same file twice does not duplicate anything.</p>
 <div class="bar"><button class="p" data-impsrc="file">Import Excel / CSV file</button><button data-impsrc="link">Link a Google Sheet / CSV link</button><button data-impsrc="sync">Sync linked sheet now</button><button data-impsrc="template">Download template</button></div>
@@ -1253,7 +1437,9 @@ async function runReport(k) {
   if (k === 'issues-pdf') { const it = S.assets.filter(a => st(a).issues.length || a.status === 'Damaged'); await call('savePdf', { name: 'missing-damaged-report.pdf', html: docHtml('Missing / Damaged Report', it.length ? sectionTable(it) : '<p>No issues recorded.</p>') }); }
   if (k === 'inv-csv') await call('saveFile', { name: 'inventory.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Type', 'Category', 'Name', 'UIN', 'Serial', 'Model', 'Owner/Client', 'Status', 'Location', 'Date', 'Flights', 'Hours', 'Times outside', 'Crashes', 'Cycles', 'Issues', 'Notes'], ...S.assets.map(a => [TYPES[a.type].label, a.category, a.name, a.uin, a.serial, a.model, a.owner, a.status, a.location, a.date, st(a).flights, st(a).hours, st(a).out, st(a).crashes, st(a).cycles, st(a).issues.map(i => i.name + ' (' + i.state + ')').join('; '), a.notes])]) });
   if (k === 'load-seed') return importSeed();
+  if (k === 'bulk-photos') return bulkPhotos();
   if (k === 'imp-wb') return importWorkbook();
+  if (k === 'monitor-csv') await call('saveFile', { name: 'monitoring.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: monitorCsv() });
   if (k === 'storage-csv') await call('saveFile', { name: 'hard-disk-register.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Device ID', 'Type', 'Brand', 'Capacity', 'Serial No.', 'Project / Custodian', 'Status', 'Date of taken', 'Date of Return', 'Remarks', 'Case / pouch', 'Case ID / remark'], ...S.assets.filter(a => a.type === 'storage').map(a => [a.name, a.driveType, a.brand, a.capacity, a.serial, a.custodian, a.status, a.dateTaken, a.dateReturn, a.location, a.casePouch, a.caseNote])]) });
   if (k === 'stock-csv') await call('saveFile', { name: 'parts-stock.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Category', 'Name', 'Qty', 'Unit', 'Level', 'Alert at', 'Location', 'Note'], ...S.assets.filter(a => a.type === 'stock').sort((x, y) => (x.category || '').localeCompare(y.category || '')).map(a => [a.category, a.name, qn(a) ?? '', a.unit, stockState(a), a.minQty, a.location, a.qtyNote])]) });
   if (k === 'logs-csv') await call('saveFile', { name: 'history-logs.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Asset', 'Type', 'When', 'Entry', 'Hours', 'Place', 'Pilot', 'Project', 'Crashed', 'Notes'], ...S.assets.flatMap(a => (a.logs || []).map(l => [a.name, TYPES[a.type].label, l.ts, KINDS[l.kind] || l.kind, l.hours, l.location, l.pilot, l.project, l.crashed ? 'Yes' : '', l.notes]))]) });
@@ -1286,7 +1472,7 @@ async function assetReport(a) {
   const qr = await call('qr', { kind: 'a', id: a.id }), s = st(a);
   const rows = o => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('');
   const body = `<img src="${qr}" style="float:right;width:130px"><h2>${esc(a.name)} <small>(${TYPES[a.type].label})</small></h2><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;font-size:12px">${rows({ Category: a.category, UIN: a.uin, Serial: a.serial, Model: a.model, Client: a.owner, Status: a.status, Location: a.location, Date: a.date, Specs: a.extra, Flights: a.type === 'drone' ? s.flights : '', Hours: a.type === 'drone' ? s.hours : '', 'Times outside': a.type === 'drone' ? s.out : '', Crashes: a.type === 'drone' ? s.crashes : '', Cycles: a.type === 'battery' ? s.cycles : '', Notes: a.notes })}</table>
-<h3>Checklist</h3><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:12px">${(a.checklist || []).map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.state)}</td><td>${esc(c.note || '')}</td></tr>`).join('')}</table>
+<h3>Checklist</h3><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:12px">${(a.checklist || []).map(c => `<tr><td>${esc(c.name)}${c.partName ? ' (' + esc(c.partName) + ')' : ''}</td><td>${esc(c.serial || '')}</td><td>${esc(c.state)}</td><td>${esc(c.note || '')}</td></tr>`).join('')}</table>
 <h3>History</h3><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:11px">${[...(a.logs || [])].reverse().map(l => `<tr><td>${esc((l.ts || '').replace('T', ' '))}</td><td>${KINDS[l.kind] || l.kind}${l.crashed ? ' (CRASHED)' : ''}</td><td>${esc(l.hours || '')}</td><td>${esc(l.location || '')}</td><td>${esc(l.pilot || '')}</td><td>${esc(l.notes || '')}</td></tr>`).join('')}</table>`;
   await call('savePdf', { name: `${a.name.replace(/[^\w-]+/g, '_')}-report.pdf`, html: docHtml('Asset Report', body) });
 }
@@ -1312,7 +1498,7 @@ async function addFilesTo(a) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-nav],[data-open],[data-back],[data-new],[data-addpart],[data-tab],[data-del],[data-report],[data-ck-add],[data-ck-allok],[data-ck-record],[data-ck-del],[data-ck-photo],[data-ck-photo-del],[data-ck-view],[data-log-add],[data-log-del],[data-file-add],[data-file-open],[data-file-del],[data-qr-pdf],[data-newproj],[data-proj],[data-delproj],[data-rep],[data-seen],[data-csv],[data-impsrc],[data-team],[data-tpl],[data-helppdf],[data-tplclose],[data-qty],[data-stk],[data-chk],[data-mnt],[data-pilot],[data-pl],[data-log-photo]');
+  const t = e.target.closest('[data-addphoto],[data-mkspares],[data-stdparts],[data-stickers],[data-replace],[data-nav],[data-open],[data-back],[data-new],[data-addpart],[data-tab],[data-del],[data-report],[data-ck-add],[data-ck-allok],[data-ck-record],[data-ck-del],[data-ck-photo],[data-ck-photo-del],[data-ck-view],[data-log-add],[data-log-del],[data-file-add],[data-file-open],[data-file-del],[data-qr-pdf],[data-newproj],[data-proj],[data-delproj],[data-rep],[data-seen],[data-csv],[data-impsrc],[data-team],[data-tpl],[data-helppdf],[data-tplclose],[data-qty],[data-stk],[data-chk],[data-mnt],[data-pilot],[data-pl],[data-log-photo]');
   if (!t) return; const d = t.dataset;
   if (d.chk) return chkAction(d.chk).catch(e => alert(e.message));
   if (d.mnt) return mntAction(d.mnt).catch(e => alert(e.message));
@@ -1326,7 +1512,7 @@ document.addEventListener('click', async e => {
     const x = A(d.csv), s = st(x);
     const rows = [['Asset report'], ['Name', x.name], ['Type', TYPES[x.type].label], ['Category', x.category], ['UIN', x.uin], ['Serial', x.serial], ['Model', x.model], ['Client', x.owner], ['Status', x.status], ['Flights', s.flights], ['Flight hours', s.hours], ['Times outside', s.out], ['Crashes', s.crashes], ['Charge cycles', s.cycles], [],
       ['History'], ['When', 'Entry', 'Hours', 'Severity', 'Place', 'Pilot', 'Project', 'Crashed', 'Notes', 'Added by'], ...(x.logs || []).map(l => [l.ts, KINDS[l.kind] || l.kind, l.hours, l.severity, l.location, l.pilot, l.project, l.crashed ? 'Yes' : '', l.notes, l.created_by]),
-      [], ['Checklist'], ['Item', 'Condition', 'Note'], ...(x.checklist || []).map(c => [c.name, c.state, c.note])];
+      [], ['Checklist'], ['Item', 'Serial No.', 'Condition', 'Note'], ...(x.checklist || []).map(c => [c.partName ? c.name + ' (' + c.partName + ')' : c.name, c.serial, c.state, c.note])];
     return call('saveFile', { name: x.name.replace(/[^\w-]+/g, '_') + '.csv', filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }], content: toCsv(rows) });
   }
   if (d.seen) { lsSet('di_seen', new Date().toISOString()); return render(); } const a = view.id && view.page !== 'projects' ? A(view.id) : null;
@@ -1335,6 +1521,11 @@ document.addEventListener('click', async e => {
   else if (d.back !== undefined) { view.id = null; view.tab = 'details'; }
   else if (d.new) { return newAsset($('#newtype').value); }
   else if (d.addpart) { return addPart(d.addpart); }
+  else if (d.stdparts) { return addStandardParts(d.stdparts); }
+  else if (d.stickers) { return printStickers(d.stickers); }
+  else if (d.replace) { return replaceDialog(d.replace); }
+  else if (d.mkspares) { return makeSpareList(d.mkspares); }
+  else if (d.addphoto) { return addPhoto(d.addphoto); }
   else if (d.tab) view.tab = d.tab;
   else if (d.del !== undefined) { if (!confirm('Delete this item permanently?')) return; await call('deleteAsset', d.del); view.id = null; await reload(); }
   else if (d.report) return assetReport(A(d.report));
@@ -1398,10 +1589,11 @@ document.addEventListener('change', async e => {
     if (d.f === 'driveType' && a.autoName) a.name = diskId(a.driveType);
     if (KITS[a.type] && (d.f === 'linked' || d.f === 'partKind')) a.name = partName(a) || a.name;
     await persist(a);
-    if (d.f === 'name' && (a.type === 'pc' || a.type === 'laptop')) for (const p of S.assets.filter(x => x.type === partType(a.type) && x.linked === a.id && String(x.name).startsWith(before + '-'))) { p.name = a.name + p.name.slice(before.length); await persist(p); }
+    if (d.f === 'name' && ['pc', 'laptop', 'drone'].includes(a.type)) for (const p of S.assets.filter(x => x.type === partType(a.type) && x.linked === a.id && String(x.name).startsWith(before + '-'))) { p.name = a.name + p.name.slice(before.length); await persist(p); await syncHost(p); }
+    if (KITS[a.type] && ['linked', 'partKind', 'name', 'serial'].includes(d.f)) await syncHost(a);
     if (['name', 'status', 'driveType', 'linked', 'partKind'].includes(d.f)) { await reload(); if (a.name !== before && d.f !== 'name') render(); else nav(); }
   }
-  else if (d.ck !== undefined && a) { const [i, k] = d.ck.split(':'); a.checklist[+i][k] = t.value; await persist(a); if (k === 'state') { await reload(); render(); } }
+  else if (d.ck !== undefined && a) { const [i, k] = d.ck.split(':'); a.checklist[+i][k] = t.value; await persist(a); const part = k === 'serial' && a.checklist[+i].part && A(a.checklist[+i].part); if (part) { part.serial = t.value; await persist(part); } if (k === 'state') { await reload(); render(); } }
   else if (d.content && a) { const s = new Set(a.contents || []); t.checked ? s.add(d.content) : s.delete(d.content); a.contents = [...s]; await persist(a); }
   else if (d.pf !== undefined) { const p = P(view.id); p[d.pf] = t.value; await persistP(p); if (d.pf === 'name') await reload(); }
   else if (d.palloc) { const p = P(view.id), s = new Set(p.assets || []); t.checked ? s.add(d.palloc) : s.delete(d.palloc); p.assets = [...s]; await persistP(p); }
@@ -1686,7 +1878,15 @@ const MANUAL = `
 <h2>14. When you come back after being away</h2><p>Dashboard → <b>Recent activity</b>: everything added while away (who, when, what), new entries highlighted. <b>Needs attention</b> lists missing/damaged/in-service items. Use <b>Mark all as seen</b> to reset.</p>
 <h2>15. Reports and backup</h2><p><b>Reports &amp; Settings</b>: full inventory PDF, missing/damaged PDF, inventory CSV, all history CSV, backup/restore. Each item also has a <b>PDF report</b> button.</p>
 <h2>16. Import from Excel / CSV / link</h2><p><b>Reports &amp; Settings</b> has two importers. <b>Inventory &amp; damages</b>: one sheet with drones, batteries, sensors, DGPS, mats, bags and any missing/damaged component (columns Component, Condition, Damage Details). <b>Flight data</b>: export from your flying software (drone serial, date, flight time, pilot, place, battery) and import – flights, hours and battery cycles are added automatically. Use <b>Download template</b> to see the columns. Choose a file, or paste a Google Sheet link (share it as “Anyone with the link can view”). Tick “Remember this mapping” and the linked sheet re-syncs every time you open the app. Re-importing never duplicates.</p>
-<h2>17. Troubleshooting</h2><ul><li><b>“Not allowed”</b>: your account is not in the staff table or is a viewer. Add the email with role admin/site.</li><li><b>QR shows “not found”</b>: the item was deleted, or the Netlify address changed after printing.</li><li><b>Phone page empty</b>: check web/config.js has the right URL and key.</li><li><b>Photos not uploading</b>: file larger than 8 MB or not logged in as admin/site.</li></ul>`;
+<h2>17. Troubleshooting</h2><ul><li><b>“Not allowed”</b>: your account is not in the staff table or is a viewer. Add the email with role admin/site.</li><li><b>QR shows “not found”</b>: the item was deleted, or the Netlify address changed after printing.</li><li><b>Phone page empty</b>: check web/config.js has the right URL and key.</li><li><b>Photos not uploading</b>: file larger than 8 MB or not logged in as admin/site.</li></ul>
+<h2>Drone, PC and laptop parts</h2><p>Open a drone, PC or laptop and go to <b>Components</b> / <b>Accessories</b>. Each part gets its own name (for example <b>DroneName-SD</b> or <b>LAT-PC-01-MON</b>) and serial number. For a drone, <b>+ Add standard parts from checklist</b> adds the whole list at once; then type the serial numbers and delete what that drone does not have. The serial numbers also show in the <b>Checklist</b> tab and in a new dispatch checklist.</p>
+<h2>Broken, lost or replaced parts</h2><p>Press <b>Broken / replace</b> on the part. Choose what happened and where the replacement comes from. From stock, the spare count goes down by one. The old part and its serial number stay in the history.</p>
+<h2>Spares</h2><p><b>Make spare stock list</b> adds a line in <b>Parts &amp; Stock</b> for each kind of part. Type how many spares you have. The part list then shows how many are left.</p>
+<h2>Stickers</h2><p><b>Print stickers (PDF)</b> makes QR stickers for larger items and small text strips for tiny ones. Never put a sticker on a propeller blade or motor bell; use the pouch or the arm.</p>
+<h2>Monitoring</h2><p>One page for flight hours, flights, times out and returned, last place and pilot, service and delivery, battery cycles, broken and replaced parts, missing or damaged items and low spares. It is correct only if every flight, charge and return is entered.</p>
+<h2>Photos</h2><p>Add a photo in the part list or in <b>Photos &amp; Docs</b>. To add many at once, name each file after the item (name, serial or UIN) and use <b>Reports &amp; Settings → Add many photos</b>.</p>
+<h2>PCs, laptops and storage</h2><p>Desktop PCs and their parts are under <b>PCs &amp; Components</b>; laptops, tablets, chargers, bags and covers are under <b>Laptops &amp; Tablets</b>. Storage devices (HDD, SSD, pen drive, SD card) have a <b>Case / pouch</b> choice.</p>
+<h2>Giving work access</h2><p>Admin: <b>Team &amp; Clients → Give work access</b>, choose the person and the items, then <b>Give access</b>. They can add entries for those items only, until a <b>Returned</b> entry is saved. Everything else is view only.</p>`;
 function helpPage() {
   return `<div class="bar"><h2 style="margin:0">Help / Working Manual</h2><span style="flex:1"></span><button class="p" data-helppdf="1">Save manual as PDF</button></div><div class="card manual">${MANUAL}</div>`;
 }
