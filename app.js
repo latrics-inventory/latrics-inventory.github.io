@@ -29,7 +29,7 @@ const LOCAL = {
   async getState() {
     const d = await Cloud.loadAll(), by = {};
     d.logs.forEach(l => (by[l.asset_id] ||= []).push(l));
-    d.assets.forEach(a => a.logs = by[a.id] || []);
+    d.assets.forEach(a => { a.logs = by[a.id] || []; if (a.type === 'laptop' && a.pcType === 'Desktop PC') a.type = 'pc'; else if (a.type === 'laptop' && a.pcType === 'Monitor') { a.type = 'pcpart'; a.partKind = 'Monitor'; } });
     const checks = d.assets.filter(a => a.type === 'checklist'); d.assets = d.assets.filter(a => a.type !== 'checklist');
     const stats = Object.fromEntries(d.assets.map(a => [a.id, calcStats(a)]));
     return { assets: d.assets, checks, projects: d.projects, logs: d.logs, settings: cfgGet(), stats, base: (cfgGet().web || '').replace(/\/+$/, '') };
@@ -57,18 +57,51 @@ const STATUSES = ['Available', 'In use', 'Allocated', 'Under service', 'Damaged'
 const TYPES = {
   drone: { label: 'Drone', page: 'drones' }, battery: { label: 'Battery', page: 'batteries' },
   sensor: { label: 'Sensor / Camera', page: 'sensors' }, dgps: { label: 'DGPS equipment', page: 'sensors' },
-  laptop: { label: 'Laptop / PC', page: 'laptops' },
+  pc: { label: 'Desktop PC', page: 'pcs' }, pcpart: { label: 'PC part / accessory', page: 'pcs' },
+  laptop: { label: 'Laptop / Tablet', page: 'laptops' }, accessory: { label: 'Laptop / Tablet accessory', page: 'laptops' },
   box: { label: 'Drone Box (QR)', page: 'boxes' }, case: { label: 'Equipment case / box', page: 'others' },
   gcp: { label: 'Mats / GCP', page: 'others' }, storage: { label: 'Hard disk / SSD', page: 'storage' }, stock: { label: 'Stock item', page: 'stock' }, checklist: { label: 'Checklist', page: 'checks' },
   bag: { label: 'Bag', page: 'others' }, survey: { label: 'General survey equipment', page: 'others' }, other: { label: 'Other', page: 'others' }
 };
-const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['laptops', 'Laptops & PCs'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
-const PAGE_TYPES = { drones: ['drone'], batteries: ['battery'], sensors: ['sensor', 'dgps'], storage: ['storage'], laptops: ['laptop'], stock: ['stock'], others: ['case', 'gcp', 'bag', 'survey', 'other'], boxes: ['box'] };
+const PAGES = [['dash', 'Dashboard'], ['drones', 'Drones'], ['batteries', 'Batteries'], ['sensors', 'Sensors & DGPS'], ['storage', 'Hard Disks & Storage'], ['pcs', 'PCs & Components'], ['laptops', 'Laptops & Tablets'], ['stock', 'Parts & Stock'], ['others', 'Other Assets'], ['boxes', 'Drone Boxes'], ['checks', 'Checklists'], ['maint', 'Maintenance'], ['pilots', 'Pilot Logbook'], ['projects', 'Projects'], ['reports', 'Reports & Settings'], ['team', 'Team & Clients'], ['help', 'Help / Manual']];
+const PAGE_TYPES = { drones: ['drone'], batteries: ['battery'], sensors: ['sensor', 'dgps'], storage: ['storage'], pcs: ['pc', 'pcpart'], laptops: ['laptop', 'accessory'], stock: ['stock'], others: ['case', 'gcp', 'bag', 'survey', 'other'], boxes: ['box'] };
 const STORAGE_STATUS = ['Active', 'In use', 'Spare', 'Available', 'Under service', 'Damaged', 'Lost'];
-const STORAGE_KINDS = ['HDD', 'SSD', 'NVMe', 'Pen drive', 'Memory card', 'Other'];
+const STORAGE_KINDS = ['HDD', 'SSD', 'External HDD', 'External SSD', 'NVMe', 'Pen drive', 'SD card', 'Micro SD card', 'Card reader', 'Other'];
+const PC_PARTS = { Monitor: 'MON', Keyboard: 'KBD', Mouse: 'MOU', 'CPU / Processor': 'CPU', RAM: 'RAM', SSD: 'SSD', 'Hard disk': 'HDD', 'Graphics card': 'GPU', Motherboard: 'MBD', 'Power supply (SMPS)': 'PSU', Cabinet: 'CAB', 'Cooler / fan': 'FAN', 'Network / Wi-Fi card': 'NET', UPS: 'UPS', Webcam: 'CAM', Speaker: 'SPK', Headset: 'HDS', 'Cable / adapter': 'CBL', Other: 'OTH' };
+const LAP_PARTS = { Charger: 'CHG', Bag: 'BAG', 'Casing / cover': 'CSE', Mouse: 'MOU', Keyboard: 'KBD', 'Stylus / pen': 'PEN', 'Adapter / dongle': 'ADP', Cable: 'CBL', 'Screen guard': 'SGD', Stand: 'STD', Other: 'OTH' };
+const KITS = { pcpart: { host: 'pc', kinds: PC_PARTS }, accessory: { host: 'laptop', kinds: LAP_PARTS } };
+const partType = hostType => hostType === 'pc' ? 'pcpart' : 'accessory';
+// a part is named after its computer: LAT-PC-01-MON, LAT-PC-01-RAM, LAT-PC-01-RAM2 ...
+function partName(p) {
+  const host = p.linked && A(p.linked); if (!host) return null;
+  const base = host.name + '-' + (KITS[p.type].kinds[p.partKind] || 'OTH'), taken = new Set(S.assets.filter(x => x.id !== p.id).map(x => x.name));
+  let n = base, i = 2; while (taken.has(n)) n = base + i++;
+  return n;
+}
+const DISK_CODE = { HDD: 'HDD', SSD: 'SSD', 'External HDD': 'HDD', 'External SSD': 'SSD', NVMe: 'NVM', 'Pen drive': 'PD', 'SD card': 'SD', 'Micro SD card': 'MSD', 'Card reader': 'CR', Other: 'STG' };
+// next free number, e.g. nextId('LIPL-SD-26-', 3) -> LIPL-SD-26-004
+function nextId(prefix, width) {
+  const used = S.assets.map(a => String(a.name || '')).filter(n => n.startsWith(prefix)).map(n => n.slice(prefix.length)).filter(n => /^\d+$/.test(n)).map(Number);
+  return prefix + String(Math.max(0, ...used) + 1).padStart(width, '0');
+}
+const diskId = kind => nextId('LIPL-' + (DISK_CODE[kind] || 'STG') + '-' + String(new Date().getFullYear()).slice(2) + '-', 3);
+function tabParts(h) {
+  const t = partType(h.type), list = S.assets.filter(x => x.type === t && x.linked === h.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return `<div class="bar noprint"><select id="pk_kind" style="max-width:220px">${Object.keys(KITS[t].kinds).map(k => `<option>${k}</option>`).join('')}</select><input id="pk_model" placeholder="Brand / model" style="max-width:220px"><input id="pk_serial" placeholder="Serial number" style="max-width:220px"><button class="p" data-addpart="${h.id}">+ Add</button></div>
+<p class="muted">The name is made from this computer’s name, for example <b>${esc(h.name)}-${Object.values(KITS[t].kinds)[0]}</b>. Click a row to open it.</p>
+<table><tr><th>Name</th><th>Item</th><th>Brand / model</th><th>Serial No.</th><th>Status</th></tr>${list.map(x => `<tr class="row" data-open="${x.id}"><td><b>${esc(x.name)}</b></td><td>${esc(x.partKind)}</td><td>${esc([x.brand, x.model].filter(Boolean).join(' '))}</td><td>${esc(x.serial)}</td><td>${badge(x.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing added yet</td></tr>'}</table>`;
+}
+async function addPart(hostId) {
+  const h = A(hostId); if (!h) return;
+  const type = partType(h.type);
+  const p = { id: await call('uid'), type, linked: h.id, partKind: $('#pk_kind').value, model: $('#pk_model').value.trim(), serial: $('#pk_serial').value.trim(), group: h.group || '', status: h.status || 'In use', location: h.location || '', logs: [], files: [], checklist: [] };
+  p.name = partName(p);
+  await persist(p); await reload(); render();
+}
 const STOCK_CATS = ['Electronics', 'PCB Board', 'Frame', '3D print Parts', 'Connectors', 'Screws', 'Wires & Cables', 'Other'];
 const CHECK = {
-  laptop: ['Body / screen', 'Keyboard & touchpad', 'Charger', 'Battery', 'Bag', 'Mouse', 'Ports', 'Data backed up'],
+  laptop: ['Body / screen', 'Keyboard & touchpad', 'Charger', 'Battery', 'Bag', 'Casing / cover', 'Mouse', 'Ports', 'Data backed up'],
+  pc: ['Cabinet', 'Monitor', 'Keyboard', 'Mouse', 'Power cables', 'Ports', 'Data backed up'],
   drone: ['Airframe / body', 'Propellers', 'Motors', 'Gimbal & camera', 'Remote controller', 'Flight batteries', 'Charger', 'Landing gear', 'SD card', 'GPS module', 'Carrying case', 'Manuals / documents'],
   battery: ['Body (no swelling)', 'Connector', 'Label / ID'], sensor: ['Sensor body', 'Lens / cap', 'Cables', 'Mount', 'Case'],
   dgps: ['Base unit', 'Rover unit', 'Antenna', 'Tripod / pole', 'Cables', 'Battery', 'Case']
@@ -77,13 +110,16 @@ const F = (k, l, t = 'text', o) => ({ k, l, t, o });
 const GRP = F('group', 'Group – client or team (only they can see this)');
 const COMMON_END = [GRP, F('status', 'Status', 'select', STATUSES), F('location', 'Current location'), F('notes', 'Notes', 'area')];
 const FIELDS = {
-  laptop: [F('name', 'Asset ID / name'), F('pcType', 'Type', 'select', ['Laptop', 'Desktop PC', 'Tablet', 'Monitor', 'Other']), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
+  pc: [F('name', 'PC name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
+  pcpart: [F('linked', 'Belongs to PC', 'host', 'pc'), F('partKind', 'Part', 'select', Object.keys(PC_PARTS)), F('name', 'Name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('capacity', 'Size / specs'), ...COMMON_END],
+  laptop: [F('name', 'Asset ID / name'), F('pcType', 'Type', 'select', ['Laptop', 'Tablet']), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('cpu', 'Processor'), F('ram', 'RAM'), F('disk', 'Storage size'), F('os', 'Operating system / software'), F('custodian', 'Used by'), ...COMMON_END],
+  accessory: [F('linked', 'Belongs to laptop / tablet', 'host', 'laptop'), F('partKind', 'Accessory', 'select', Object.keys(LAP_PARTS)), F('name', 'Name'), F('brand', 'Brand'), F('model', 'Model'), F('serial', 'Serial No.'), F('capacity', 'Size / specs'), ...COMMON_END],
   drone: [F('name', 'Drone name'), F('category', 'Drone type', 'select', ['Inhouse', 'Client', 'Operational']), F('uin', 'UIN'), F('serial', 'Serial No'), F('model', 'Model'), F('owner', 'Client / owner'), F('date', 'Purchase / handover date', 'date'), F('extra', 'Payload / specs'), F('svcHours', 'Service every (flight hours)', 'number'), F('svcDays', 'Service every (days)', 'number'), F('uinExp', 'UIN / registration valid until', 'date'), F('insExp', 'Insurance valid until', 'date'), F('permExp', 'Flight permission valid until', 'date'), ...COMMON_END],
   battery: [F('name', 'Battery ID / name'), F('serial', 'Serial No'), F('model', 'Model'), F('extra', 'Capacity'), F('baseCycles', 'Existing cycle count', 'number'), F('linked', 'Linked drone', 'drone'), ...COMMON_END],
   sensor: [F('name', 'Name'), F('serial', 'Serial No'), F('model', 'Model'), F('linked', 'Linked drone', 'drone'), F('extra', 'Specs'), F('calExp', 'Calibration due on', 'date'), F('warExp', 'Warranty valid until', 'date'), ...COMMON_END],
   dgps: [F('name', 'Name'), F('serial', 'Serial No'), F('model', 'Model'), F('linked', 'Linked drone', 'drone'), F('extra', 'Specs'), F('calExp', 'Calibration due on', 'date'), F('warExp', 'Warranty valid until', 'date'), ...COMMON_END],
   box: [F('name', 'Box name / label'), GRP, F('location', 'Location'), F('notes', 'Notes', 'area')],
-  storage: [F('name', 'Device ID'), F('driveType', 'Type', 'select', STORAGE_KINDS), F('brand', 'Brand'), F('capacity', 'Capacity'), F('serial', 'Serial No.'), F('custodian', 'Project / Custodian'), F('status', 'Status', 'select', STORAGE_STATUS), F('dateTaken', 'Date taken', 'date'), F('dateReturn', 'Date of return', 'date'), F('location', 'Location / Remarks'), GRP, F('notes', 'Notes', 'area')],
+  storage: [F('name', 'Device ID'), F('driveType', 'Type', 'select', STORAGE_KINDS), F('brand', 'Brand'), F('capacity', 'Capacity'), F('serial', 'Serial No.'), F('casePouch', 'Case / pouch', 'select', ['None', 'Case', 'Pouch']), F('caseNote', 'Case / pouch ID or remark'), F('custodian', 'Project / Custodian'), F('status', 'Status', 'select', STORAGE_STATUS), F('dateTaken', 'Date taken', 'date'), F('dateReturn', 'Date of return', 'date'), F('location', 'Location / Remarks'), GRP, F('notes', 'Notes', 'area')],
   stock: [F('category', 'Category', 'select', STOCK_CATS), F('name', 'Item name'), F('qty', 'Quantity in stock', 'number'), F('unit', 'Unit (pcs, m …)'), F('minQty', 'Low-stock alert at', 'number'), F('qtyNote', 'Original quantity note (from sheet)'), F('location', 'Location / shelf'), GRP, F('notes', 'Notes', 'area')],
 };
 const fieldsOf = t => FIELDS[t] || [F('name', 'Name'), F('serial', 'Serial / ID'), F('model', 'Model'), F('qty', 'Quantity', 'number'), ...COMMON_END];
@@ -94,6 +130,7 @@ const st = a => S.stats[a.id] || { flights: 0, hours: 0, out: 0, crashes: 0, cyc
 const badge = s => `<span class="b ${s === 'Available' ? 'ok' : s === 'Damaged' || s === 'Lost' ? 'bad' : s ? 'warn' : ''}">${esc(s || '-')}</span>`;
 const sevBadge = s => `<span class="b ${s === 'Critical' || s === 'High' ? 'bad' : s === 'Medium' ? 'warn' : ''}">${esc(s)}</span>`;
 const IC = {
+  pcs: '<rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M9.500 14v4M6 19h7"/><rect x="18" y="4" width="3.500" height="15" rx="1"/>',
   laptops: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
   dash: '<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
   drones: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M7 7.5l2 2M17 7.5l-2 2M7 16.5l2-2M17 16.5l-2-2"/>',
@@ -113,7 +150,7 @@ const IC = {
   out: '<path d="M10 17l5-5-5-5M15 12H3M13 4h7v16h-7"/>'
 };
 const svgI = (k, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${w ? ` width="${w}" height="${w}"` : ''}>${IC[k] || IC.others}</svg>`;
-const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes', laptop: 'laptops' };
+const TYPE_IC = { checklist: 'checks', drone: 'drones', battery: 'batteries', sensor: 'sensors', dgps: 'sensors', storage: 'storage', stock: 'stock', box: 'boxes', pc: 'pcs', pcpart: 'pcs', laptop: 'laptops', accessory: 'laptops' };
 const droneArt = (cls = '') => `<svg class="${cls}" viewBox="0 0 260 150" fill="none"><g stroke="#cfe8ff" stroke-width="5" stroke-linecap="round"><path d="M70 62L108 78M190 62L152 78M70 100L108 86M190 100L152 86"/></g>
 <rect x="100" y="68" width="60" height="28" rx="12" fill="#eaf4ff"/><rect x="112" y="74" width="36" height="16" rx="8" fill="#d9291c"/><circle cx="130" cy="82" r="5" fill="#ff8a80"/><path d="M118 98l-6 14M142 98l6 14M108 112h14M138 112h14" stroke="#cfe8ff" stroke-width="4" stroke-linecap="round"/>
 ${[[56, 52], [204, 52], [56, 108], [204, 108]].map(([x, y]) => `<g><circle cx="${x}" cy="${y}" r="5" fill="#eaf4ff"/><ellipse class="rot" cx="${x}" cy="${y - 5}" rx="30" ry="4.5" fill="#ffffffcc"/></g>`).join('')}</svg>`;
@@ -274,7 +311,7 @@ function dash() {
   const low = S.assets.filter(a => a.type === 'stock' && ['Low stock', 'Out of stock'].includes(stockState(a))).length;
   return pageHead('Dashboard', 'Where your equipment is and what needs attention.') + `<div class="kpis">
 ${kpi('n', 'Total equipment', eq.length, 'all categories')}${kpi('g', 'Available', eq.filter(a => a.status === 'Available').length, 'ready to use')}${kpi('a', 'Out / in use', out.length, 'with a person or site')}${kpi('r', 'Needs attention', iss.length, 'damaged, missing or in service')}</div>
-<h3>Equipment</h3><div class="cats">${cat('drones', 'Drones', ds.length)}${cat('batteries', 'Batteries', cnt(['battery']))}${cat('sensors', 'Sensors & DGPS', cnt(['sensor', 'dgps']))}${cat('storage', 'Hard disks', cnt(['storage']))}${cat('laptops', 'Laptops & PCs', cnt(['laptop']))}${cat('boxes', 'Drone boxes', cnt(['box']))}${cat('others', 'Other assets', cnt(['case', 'gcp', 'bag', 'survey', 'other']))}${cat('stock', 'Parts & stock', cnt(['stock']), low ? low + ' low' : '')}</div>
+<h3>Equipment</h3><div class="cats">${cat('drones', 'Drones', ds.length)}${cat('batteries', 'Batteries', cnt(['battery']))}${cat('sensors', 'Sensors & DGPS', cnt(['sensor', 'dgps']))}${cat('storage', 'Hard disks', cnt(['storage']))}${cat('pcs', 'PCs', cnt(['pc']))}${cat('laptops', 'Laptops & tablets', cnt(['laptop']))}${cat('boxes', 'Drone boxes', cnt(['box']))}${cat('others', 'Other assets', cnt(['case', 'gcp', 'bag', 'survey', 'other']))}${cat('stock', 'Parts & stock', cnt(['stock']), low ? low + ' low' : '')}</div>
 <h3>Flight activity</h3><div class="strip"><div><b>${fl}</b><span>Flights</span></div><div><b>${hrs.toFixed(1)}</b><span>Flight hours</span></div><div><b>${ds.reduce((s, a) => s + st(a).out, 0)}</b><span>Times taken outside</span></div><div><b>${ds.reduce((s, a) => s + st(a).crashes, 0)}</b><span>Crashes</span></div><div><b>${S.assets.reduce((s, a) => s + st(a).issues.filter(i => i.sev === 'High' || i.sev === 'Critical').length, 0)}</b><span>High / critical issues</span></div></div>
 ${alertsCard()}<h3>Currently out / allocated (${out.length})</h3><div class="card">${tbl(out)}</div>
 <h3>Needs attention (${iss.length})</h3><div class="card">${tbl(iss, true)}</div>
@@ -312,11 +349,12 @@ function list(page) {
   const types = PAGE_TYPES[page]; if (!types) return '';
   let items = S.assets.filter(a => types.includes(a.type));
   const q = view.q.toLowerCase();
-  if (q) items = items.filter(a => JSON.stringify([a.name, a.uin, a.serial, a.model, a.owner, a.location, a.notes]).toLowerCase().includes(q));
+  if (q) items = items.filter(a => JSON.stringify([a.name, a.uin, a.serial, a.model, a.brand, a.partKind, a.custodian, a.owner, a.location, a.notes]).toLowerCase().includes(q));
   if (view.cat) items = items.filter(a => a.category === view.cat);
   if (view.st) items = items.filter(a => a.status === view.st);
   if (view.grp) items = items.filter(a => (a.group || '') === (view.grp === '(none)' ? '' : view.grp));
   const groups = [...new Set(S.assets.map(a => a.group).filter(Boolean))].sort();
+  if (page === 'pcs' || page === 'laptops') items = [...items].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
   const isD = page === 'drones', isB = page === 'batteries';
   const label = PAGES.find(p => p[0] === page)[1];
   return `<h2>${label}</h2><div class="bar"><input type="search" id="q" placeholder="Search…" value="${esc(view.q)}">
@@ -326,7 +364,7 @@ ${isD ? `<select id="cat"><option value="">All types</option>${['Inhouse', 'Clie
 ${types.length > 1 ? `<select id="newtype">${types.map(t => `<option value="${t}">${TYPES[t].label}</option>`).join('')}</select>` : `<input type="hidden" id="newtype" value="${types[0]}">`}
 <button class="p" data-new="1">+ Add</button><span class="muted">${items.length} item(s)</span></div>
 <div class="card"><table><tr><th></th><th>Name</th>${isD ? '<th>Type</th><th>UIN</th>' : ''}<th>Serial</th><th>${isB ? 'Cycles' : isD ? 'Flights / Hrs' : 'Model'}</th>${isB ? '<th>Last used</th><th>Drone (cycles)</th>' : ''}<th>Status</th><th>Issues</th></tr>
-${items.map(a => `<tr class="row" data-open="${a.id}"><td>${thumb(a)}</td><td><b>${esc(a.name)}</b>${page === 'sensors' || page === 'others' ? `<br><span class="muted">${TYPES[a.type].label}</span>` : ''}</td>${isD ? `<td>${esc(a.category)}</td><td>${esc(a.uin)}</td>` : ''}<td>${esc(a.serial)}</td>
+${items.map(a => `<tr class="row" data-open="${a.id}"><td>${thumb(a)}</td><td><b>${esc(a.name)}</b>${['sensors', 'others', 'pcs', 'laptops'].includes(page) ? `<br><span class="muted">${esc(a.partKind || (a.type === 'laptop' && a.pcType) || TYPES[a.type].label)}</span>` : ''}</td>${isD ? `<td>${esc(a.category)}</td><td>${esc(a.uin)}</td>` : ''}<td>${esc(a.serial)}</td>
 <td>${isB ? `<span class="b ${st(a).cycles >= BATT_MAX ? 'bad' : st(a).cycles >= BATT_WARN ? 'warn' : ''}">${st(a).cycles}</span>` : isD ? st(a).flights + ' / ' + st(a).hours + ' h' : esc(a.model)}</td>${isB ? (b => `<td>${b.last}</td><td>${battDrones(b)}</td>`)(battInfo(a)) : ''}<td>${badge(a.status)}</td><td>${st(a).issues.length ? `<span class="b bad">${st(a).issues.length}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No items. Click “+ Add”.</td></tr>'}</table></div>`;
 }
 
@@ -337,21 +375,25 @@ function detail(a) {
   const tabs = [['details', 'Details'], ['checklist', 'Checklist'], ['logs', 'History / Logs'], ['files', 'Photos & Docs'], ['qr', 'QR code']];
   if (a.type === 'box') tabs.splice(1, 2, ['contents', 'Box contents'], ['logs', 'History / Logs']);
   if (a.type === 'stock') tabs.splice(1, 1);
+  if (a.type === 'pc') tabs.splice(1, 0, ['parts', 'Components & accessories']);
+  if (a.type === 'laptop') tabs.splice(1, 0, ['parts', 'Accessories']);
+  if (view.tab === 'parts' && a.type !== 'pc' && a.type !== 'laptop') view.tab = 'details';
   if (a.type === 'stock' && view.tab === 'checklist') view.tab = 'details';
   const s = st(a);
   return `<div class="bar"><button data-back="1">← Back</button><h2 style="margin:0">${esc(a.name)}</h2>${a.type === 'stock' ? stockBadge(a) : a.type === 'storage' ? storageBadge(a.status) : badge(a.status)}<span style="flex:1"></span>
-${['drone', 'battery', 'storage', 'box', 'sensor', 'dgps', 'laptop'].includes(a.type) ? `<button data-chk="newfor">+ Dispatch checklist</button>` : ''}<button data-csv="${a.id}">Excel (CSV)</button><button data-report="${a.id}">PDF report</button><button class="d" data-del="${a.id}">Delete</button></div>
+${['drone', 'battery', 'storage', 'box', 'sensor', 'dgps'].includes(a.type) ? `<button data-chk="newfor">+ Dispatch checklist</button>` : ''}<button data-csv="${a.id}">Excel (CSV)</button><button data-report="${a.id}">PDF report</button><button class="d" data-del="${a.id}">Delete</button></div>
 ${a.type === 'drone' ? `<div class="grid" style="margin-bottom:14px"><div class="stat"><b>${s.flights}</b><span>Flights</span></div><div class="stat"><b>${s.hours}</b><span>Flight hours</span></div><div class="stat"><b>${s.out}</b><span>Times outside</span></div><div class="stat"><b>${s.crashes}</b><span>Crashes</span></div><div class="stat"><b>${s.issues.length}</b><span>Missing / damaged</span></div></div>` : ''}
 ${a.type === 'stock' ? `<div class="card noprint"><div class="bar" style="margin:0"><div class="stat" style="min-width:120px"><b>${qn(a) === null ? '?' : qn(a)}</b><span>${esc(a.unit || 'pcs')} in stock</span></div><input id="stkamt" type="number" min="0" step="any" value="1" style="width:90px"><input id="stknote" placeholder="Note (project / reason)" style="max-width:260px"><button class="p" data-stk="in">+ Add stock</button><button data-stk="out">− Use / remove</button></div></div>` : ''}
 ${a.type === 'battery' ? `<div class="grid" style="margin-bottom:14px"><div class="stat"><b>${s.cycles}</b><span>Charge cycles</span></div><div class="stat"><b>${battInfo(a).last || '–'}</b><span>Last used</span></div><div class="stat"><b style="font-size:15px">${battDrones(battInfo(a)) || '–'}</b><span>Used with drone (cycles)</span></div><div class="stat"><b>${s.issues.length + (a.logs || []).filter(l => l.kind === 'damage').length}</b><span>Damage records</span></div></div>` : ''}
 <div class="tabs">${tabs.map(([k, l]) => `<a data-tab="${k}" class="${view.tab === k ? 'on' : ''}">${l}</a>`).join('')}</div>
-<div class="card">${{ details: tabDetails, checklist: tabCheck, logs: tabLogs, files: tabFiles, qr: tabQR, contents: tabContents }[view.tab](a)}</div>`;
+<div class="card">${{ details: tabDetails, checklist: tabCheck, logs: tabLogs, files: tabFiles, qr: tabQR, contents: tabContents, parts: tabParts }[view.tab](a)}</div>`;
 }
 function tabDetails(a) {
   return `<div class="form">${fieldsOf(a.type).map(f => {
     const v = a[f.k] ?? '', id = `data-f="${f.k}"`;
     if (f.t === 'select') return `<div><label>${f.l}</label><select ${id}>${[...new Set(['', ...f.o, v])].map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
     if (f.t === 'drone') return `<div><label>${f.l}</label><select ${id}><option value=""></option>${S.assets.filter(x => x.type === 'drone').map(d => `<option value="${d.id}" ${d.id === v ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>`;
+    if (f.t === 'host') return `<div><label>${f.l}</label><select ${id}><option value=""></option>${S.assets.filter(x => x.type === f.o).map(h => `<option value="${h.id}" ${h.id === v ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>`;
     if (f.t === 'area') return `<div class="w"><label>${f.l}</label><textarea rows="3" ${id}>${esc(v)}</textarea></div>`;
     return `<div><label>${f.l}</label><input type="${f.t}" value="${esc(v)}" ${id}></div>`;
   }).join('')}</div><p class="muted">Changes save automatically.</p>`;
@@ -400,7 +442,7 @@ function tabContents(a) {
 const LOGO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="22" fill="#0b2a4a"/><g stroke="#38b6ff" stroke-width="5" fill="none" stroke-linecap="round"><circle cx="30" cy="30" r="13"/><circle cx="90" cy="30" r="13"/><path d="M40 40l14 14M80 40L66 54"/></g><rect x="48" y="50" width="24" height="14" rx="6" fill="#fff"/><text x="60" y="94" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="800" font-size="19" fill="#fff" letter-spacing="1">LATRICS</text></svg>`);
 const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 // Centre badge icons per item type (drawn in LATRICS red)
-const QR_ICON = { drone: ['drones', 'DRONE'], battery: ['batteries', 'BATTERY'], sensor: ['sensors', 'SENSOR'], dgps: ['sensors', 'DGPS'], storage: ['storage', 'DISK'], stock: ['stock', 'STOCK'], box: ['boxes', 'BOX'], project: ['projects', 'PROJECT'] };
+const QR_ICON = { drone: ['drones', 'DRONE'], battery: ['batteries', 'BATTERY'], sensor: ['sensors', 'SENSOR'], dgps: ['sensors', 'DGPS'], storage: ['storage', 'DISK'], stock: ['stock', 'STOCK'], box: ['boxes', 'BOX'], project: ['projects', 'PROJECT'], pc: ['pcs', 'PC'], pcpart: ['pcs', 'PC PART'], laptop: ['laptops', 'LAPTOP'], accessory: ['laptops', 'ACCESSORY'] };
 const iconImg = (k) => loadImg('data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="#DA291C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${IC[k] || IC.others}</svg>`));
 // QR label: a dark LATRICS badge with a gradient QR (rounded dots), round centre badge showing the item's icon,
 // logo, item name and "scan for live details". The QR itself only holds the item's address, so it never goes out of date.
@@ -475,13 +517,13 @@ function storagePage() {
   const kinds = [...new Set([...STORAGE_KINDS, ...all.map(a => a.driveType).filter(Boolean)])];
   const sts = [...new Set([...STORAGE_STATUS, ...all.map(a => a.status).filter(Boolean)])];
   const tb = all.reduce((s, a) => s + capTB(a.capacity), 0);
-  return `<h2>Hard Disks &amp; Storage</h2><div class="grid" style="margin-bottom:14px">${stat(all.length, 'Total devices')}${stat(all.filter(a => a.driveType === 'HDD').length, 'HDD')}${stat(all.filter(a => a.driveType === 'SSD').length, 'SSD')}${stat(tb.toFixed(1) + ' TB', 'Total capacity')}${stat(all.filter(a => a.status === 'In use' || a.status === 'Active').length, 'In use / active')}${stat(all.filter(a => a.status === 'Spare').length, 'Spare')}${stat(all.filter(a => /site/i.test(a.location || '')).length, 'On site')}</div>
+  return `<h2>Hard Disks &amp; Storage</h2><div class="grid" style="margin-bottom:14px">${stat(all.length, 'Total devices')}${stat(all.filter(a => /HDD$/i.test(a.driveType || '')).length, 'HDD')}${stat(all.filter(a => /SSD$|NVMe/i.test(a.driveType || '')).length, 'SSD')}${stat(all.filter(a => /pen|sd card|memory/i.test(a.driveType || '')).length, 'Pen drive / SD')}${stat(tb.toFixed(1) + ' TB', 'Total capacity')}${stat(all.filter(a => a.status === 'In use' || a.status === 'Active').length, 'In use / active')}${stat(all.filter(a => a.status === 'Spare').length, 'Spare')}${stat(all.filter(a => /site/i.test(a.location || '')).length, 'On site')}</div>
 <div class="bar"><input type="search" id="q" placeholder="Search ID, brand, serial, custodian…" value="${esc(view.q)}">
 <select id="cat"><option value="">All types</option>${kinds.map(c => `<option ${view.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
 <select id="stf"><option value="">All status</option>${sts.map(c => `<option ${view.st === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-<input type="hidden" id="newtype" value="storage"><button class="p" data-new="1">+ Add device</button><button data-rep="storage-csv">Export Excel (CSV)</button><span class="muted">${items.length} device(s)</span></div>
-<div class="card"><table><tr><th>Device ID</th><th>Type</th><th>Brand</th><th>Capacity</th><th>Serial No.</th><th>Project / Custodian</th><th>Status</th><th>Taken</th><th>Return</th><th>Remarks</th></tr>
-${items.map(a => `<tr class="row" data-open="${a.id}"><td><b>${esc(a.name)}</b></td><td>${esc(a.driveType)}</td><td>${esc(a.brand)}</td><td>${esc(a.capacity)}</td><td>${esc(a.serial)}</td><td>${esc(a.custodian)}</td><td>${storageBadge(a.status)}</td><td>${esc(a.dateTaken)}</td><td>${esc(a.dateReturn)}</td><td>${esc(a.location)}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No devices. Click “+ Add device” or import your register from Reports &amp; Settings.</td></tr>'}</table></div>`;
+<input type="hidden" id="newtype" value="storage"><select id="newkind" title="Type of the new device">${STORAGE_KINDS.map(k => `<option>${k}</option>`).join('')}</select><button class="p" data-new="1">+ Add device</button><button data-rep="storage-csv">Export Excel (CSV)</button><span class="muted">${items.length} device(s)</span></div>
+<div class="card"><table><tr><th>Device ID</th><th>Type</th><th>Brand</th><th>Capacity</th><th>Serial No.</th><th>Case / pouch</th><th>Project / Custodian</th><th>Status</th><th>Taken</th><th>Return</th><th>Remarks</th></tr>
+${items.map(a => `<tr class="row" data-open="${a.id}"><td><b>${esc(a.name)}</b></td><td>${esc(a.driveType)}</td><td>${esc(a.brand)}</td><td>${esc(a.capacity)}</td><td>${esc(a.serial)}</td><td>${esc([a.casePouch, a.caseNote].filter(Boolean).join(' - '))}</td><td>${esc(a.custodian)}</td><td>${storageBadge(a.status)}</td><td>${esc(a.dateTaken)}</td><td>${esc(a.dateReturn)}</td><td>${esc(a.location)}</td></tr>`).join('') || '<tr><td colspan="11" class="muted">No devices. Click “+ Add device” or import your register from Reports &amp; Settings.</td></tr>'}</table></div>`;
 }
 
 // ---------- parts & stock ----------
@@ -859,7 +901,7 @@ function showIntro() {
 }
 
 // ---------- animated banner on every page ----------
-const BANNER = { laptops: ['Laptops & PCs', 'Who has each computer and its condition.', 'disk'], drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
+const BANNER = { pcs: ['PCs & Components', 'Every desktop with its monitor, keyboard, mouse and internal parts.', 'disk'], laptops: ['Laptops & Tablets', 'Who has each laptop or tablet, with charger, bag and other accessories.', 'disk'], drones: ['Drones', 'Every airframe, its flights, hours and condition.', 'drone'], batteries: ['Batteries', 'Charge cycles, last use and health of every pack.', 'battery'], sensors: ['Sensors & DGPS', 'Payloads, cameras, receivers and accessories.', 'sensor'], storage: ['Hard Disks & Storage', 'Who has each disk, what is on it and when it returns.', 'disk'], stock: ['Parts & Stock', 'Quantities, low-stock alerts and usage history.', 'stock'], others: ['Other Assets', 'Cases, bags, GCP mats and survey tools.', 'box'], boxes: ['Drone Boxes', 'What is packed in each box - scan to see it live.', 'box'], maint: ['Maintenance', 'Service intervals by flight hours and days - never miss a drone service.', 'gear'], pilots: ['Pilot Logbook', 'Flights and hours for every pilot, ready to export.', 'drone'], checks: ['Checklists', 'Dispatch, handover and return checks with sign-off.', 'check'], projects: ['Projects', 'Allocate drones and batteries, track every site.', 'drone'], reports: ['Reports & Settings', 'Export, import, back up and load your Excel data.', 'drone'], team: ['Team & Clients', 'Who can see and add what.', 'drone'], help: ['Help & Manual', 'How to use every part of the app.', 'drone'] };
 function pageHead(title, sub) { return `<div class="pghead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="dt">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>`; }
 function banner(title, sub) { return pageHead(title, sub); }
 
@@ -1212,7 +1254,7 @@ async function runReport(k) {
   if (k === 'inv-csv') await call('saveFile', { name: 'inventory.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Type', 'Category', 'Name', 'UIN', 'Serial', 'Model', 'Owner/Client', 'Status', 'Location', 'Date', 'Flights', 'Hours', 'Times outside', 'Crashes', 'Cycles', 'Issues', 'Notes'], ...S.assets.map(a => [TYPES[a.type].label, a.category, a.name, a.uin, a.serial, a.model, a.owner, a.status, a.location, a.date, st(a).flights, st(a).hours, st(a).out, st(a).crashes, st(a).cycles, st(a).issues.map(i => i.name + ' (' + i.state + ')').join('; '), a.notes])]) });
   if (k === 'load-seed') return importSeed();
   if (k === 'imp-wb') return importWorkbook();
-  if (k === 'storage-csv') await call('saveFile', { name: 'hard-disk-register.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Device ID', 'Type', 'Brand', 'Capacity', 'Serial No.', 'Project / Custodian', 'Status', 'Date of taken', 'Date of Return', 'Remarks'], ...S.assets.filter(a => a.type === 'storage').map(a => [a.name, a.driveType, a.brand, a.capacity, a.serial, a.custodian, a.status, a.dateTaken, a.dateReturn, a.location])]) });
+  if (k === 'storage-csv') await call('saveFile', { name: 'hard-disk-register.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Device ID', 'Type', 'Brand', 'Capacity', 'Serial No.', 'Project / Custodian', 'Status', 'Date of taken', 'Date of Return', 'Remarks', 'Case / pouch', 'Case ID / remark'], ...S.assets.filter(a => a.type === 'storage').map(a => [a.name, a.driveType, a.brand, a.capacity, a.serial, a.custodian, a.status, a.dateTaken, a.dateReturn, a.location, a.casePouch, a.caseNote])]) });
   if (k === 'stock-csv') await call('saveFile', { name: 'parts-stock.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Category', 'Name', 'Qty', 'Unit', 'Level', 'Alert at', 'Location', 'Note'], ...S.assets.filter(a => a.type === 'stock').sort((x, y) => (x.category || '').localeCompare(y.category || '')).map(a => [a.category, a.name, qn(a) ?? '', a.unit, stockState(a), a.minQty, a.location, a.qtyNote])]) });
   if (k === 'logs-csv') await call('saveFile', { name: 'history-logs.csv', filters: [{ name: 'CSV', extensions: ['csv'] }], content: toCsv([['Asset', 'Type', 'When', 'Entry', 'Hours', 'Place', 'Pilot', 'Project', 'Crashed', 'Notes'], ...S.assets.flatMap(a => (a.logs || []).map(l => [a.name, TYPES[a.type].label, l.ts, KINDS[l.kind] || l.kind, l.hours, l.location, l.pilot, l.project, l.crashed ? 'Yes' : '', l.notes]))]) });
   if (k === 'backup') { const p = await call('saveFile', { name: `drone-inventory-backup-${now().slice(0, 10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }], content: JSON.stringify({ assets: S.assets, checks: S.checks || [], projects: S.projects }) }); if (p) alert('Saved: ' + p); }
@@ -1256,7 +1298,10 @@ async function newAsset(type) {
   const a = { id: await call('uid'), type, name: 'New ' + TYPES[type].label, status: 'Available', logs: [], files: [], checklist: (CHECK[type] || []).map(name => ({ name, state: 'pending', note: '' })) };
   if (type === 'drone') a.category = 'Inhouse';
   if (type === 'box') a.contents = [];
-  if (type === 'storage') { a.name = 'LIPL-NEW-001'; a.driveType = 'HDD'; a.status = 'Spare'; }
+  if (type === 'storage') { a.driveType = ($('#newkind') || {}).value || 'HDD'; a.name = diskId(a.driveType); a.autoName = true; a.casePouch = 'None'; a.status = 'Spare'; }
+  if (type === 'pc') a.name = nextId('LAT-PC-', 2);
+  if (type === 'laptop') { a.name = nextId('LAT-LAP-', 2); a.pcType = 'Laptop'; }
+  if (KITS[type]) a.partKind = Object.keys(KITS[type].kinds)[0];
   if (type === 'stock') { a.name = 'New item'; a.category = view.cat || 'Other'; a.qty = 0; a.unit = 'pcs'; delete a.status; }
   await persist(a); await reload(); view.id = a.id; view.tab = 'details'; render();
 }
@@ -1267,7 +1312,7 @@ async function addFilesTo(a) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-nav],[data-open],[data-back],[data-new],[data-tab],[data-del],[data-report],[data-ck-add],[data-ck-allok],[data-ck-record],[data-ck-del],[data-ck-photo],[data-ck-photo-del],[data-ck-view],[data-log-add],[data-log-del],[data-file-add],[data-file-open],[data-file-del],[data-qr-pdf],[data-newproj],[data-proj],[data-delproj],[data-rep],[data-seen],[data-csv],[data-impsrc],[data-team],[data-tpl],[data-helppdf],[data-tplclose],[data-qty],[data-stk],[data-chk],[data-mnt],[data-pilot],[data-pl],[data-log-photo]');
+  const t = e.target.closest('[data-nav],[data-open],[data-back],[data-new],[data-addpart],[data-tab],[data-del],[data-report],[data-ck-add],[data-ck-allok],[data-ck-record],[data-ck-del],[data-ck-photo],[data-ck-photo-del],[data-ck-view],[data-log-add],[data-log-del],[data-file-add],[data-file-open],[data-file-del],[data-qr-pdf],[data-newproj],[data-proj],[data-delproj],[data-rep],[data-seen],[data-csv],[data-impsrc],[data-team],[data-tpl],[data-helppdf],[data-tplclose],[data-qty],[data-stk],[data-chk],[data-mnt],[data-pilot],[data-pl],[data-log-photo]');
   if (!t) return; const d = t.dataset;
   if (d.chk) return chkAction(d.chk).catch(e => alert(e.message));
   if (d.mnt) return mntAction(d.mnt).catch(e => alert(e.message));
@@ -1289,6 +1334,7 @@ document.addEventListener('click', async e => {
   else if (d.open) { view.id = d.open; view.tab = 'details'; view.page = A(d.open) ? TYPES[A(d.open).type].page : view.page; }
   else if (d.back !== undefined) { view.id = null; view.tab = 'details'; }
   else if (d.new) { return newAsset($('#newtype').value); }
+  else if (d.addpart) { return addPart(d.addpart); }
   else if (d.tab) view.tab = d.tab;
   else if (d.del !== undefined) { if (!confirm('Delete this item permanently?')) return; await call('deleteAsset', d.del); view.id = null; await reload(); }
   else if (d.report) return assetReport(A(d.report));
@@ -1346,7 +1392,15 @@ document.addEventListener('change', async e => {
   if (t.id === 'ps') { view.ps = t.value; view.pilot = ''; return render(); }
   if (d.mint !== undefined) { const [id, k] = d.mint.split(':'), x = A(id); if (x) { x[k] = t.value; await persist(x); await reload(); render(); } return; }
   if (a && a.type === 'checklist' && (d.cf !== undefined || d.ci !== undefined || d.cs !== undefined)) return chkChange(a, t);
-  if (d.f !== undefined && a) { a[d.f] = t.value; await persist(a); if (d.f === 'name' || d.f === 'status') { await reload(); nav(); } }
+  if (d.f !== undefined && a) {
+    const before = a.name; a[d.f] = t.value;
+    if (d.f === 'name') delete a.autoName;
+    if (d.f === 'driveType' && a.autoName) a.name = diskId(a.driveType);
+    if (KITS[a.type] && (d.f === 'linked' || d.f === 'partKind')) a.name = partName(a) || a.name;
+    await persist(a);
+    if (d.f === 'name' && (a.type === 'pc' || a.type === 'laptop')) for (const p of S.assets.filter(x => x.type === partType(a.type) && x.linked === a.id && String(x.name).startsWith(before + '-'))) { p.name = a.name + p.name.slice(before.length); await persist(p); }
+    if (['name', 'status', 'driveType', 'linked', 'partKind'].includes(d.f)) { await reload(); if (a.name !== before && d.f !== 'name') render(); else nav(); }
+  }
   else if (d.ck !== undefined && a) { const [i, k] = d.ck.split(':'); a.checklist[+i][k] = t.value; await persist(a); if (k === 'state') { await reload(); render(); } }
   else if (d.content && a) { const s = new Set(a.contents || []); t.checked ? s.add(d.content) : s.delete(d.content); a.contents = [...s]; await persist(a); }
   else if (d.pf !== undefined) { const p = P(view.id); p[d.pf] = t.value; await persistP(p); if (d.pf === 'name') await reload(); }
@@ -1437,7 +1491,7 @@ const ASSET_FIELDS = [
   ['severity', 'Severity rating (Low / Medium / High / Critical)', ['severity', 'rating', 'priority']]
 ];
 const normSev = v => { v = String(v || '').toLowerCase(); return /crit|urgent|5/.test(v) ? 'Critical' : /high|4|3/.test(v) ? 'High' : /med|2/.test(v) ? 'Medium' : /low|1/.test(v) ? 'Low' : ''; };
-const normType = v => { v = String(v || '').toLowerCase(); return /drone|uav|aircraft|copter/.test(v) ? 'drone' : /batt/.test(v) ? 'battery' : /dgps|gps|rtk|gnss/.test(v) ? 'dgps' : /sensor|camera|lidar|payload/.test(v) ? 'sensor' : /box/.test(v) ? 'box' : /case/.test(v) ? 'case' : /gcp|mat/.test(v) ? 'gcp' : /storage|hdd|drive|disk/.test(v) ? 'storage' : /bag/.test(v) ? 'bag' : /survey/.test(v) ? 'survey' : v ? 'other' : ''; };
+const normType = v => { v = String(v || '').toLowerCase(); if (/laptop|tablet/.test(v)) return 'laptop'; if (/desktop|computer|\bpc\b/.test(v)) return 'pc'; if (/monitor|keyboard|mouse/.test(v)) return 'pcpart'; if (/pen ?drive|sd card|memory card|\bssd\b/.test(v)) return 'storage'; return /drone|uav|aircraft|copter/.test(v) ? 'drone' : /batt/.test(v) ? 'battery' : /dgps|gps|rtk|gnss/.test(v) ? 'dgps' : /sensor|camera|lidar|payload/.test(v) ? 'sensor' : /box/.test(v) ? 'box' : /case/.test(v) ? 'case' : /gcp|mat/.test(v) ? 'gcp' : /storage|hdd|drive|disk/.test(v) ? 'storage' : /bag/.test(v) ? 'bag' : /survey/.test(v) ? 'survey' : v ? 'other' : ''; };
 const normState = v => { v = String(v || '').toLowerCase(); return /miss|lost|not found/.test(v) ? 'missing' : /damag|broken|crack|crash|fault|bad/.test(v) ? 'damaged' : /^(ok|good|working|fine|yes)/.test(v) ? 'ok' : v ? 'pending' : ''; };
 function buildAssetsImport(rows, map) {
   const idx = {}; S.assets.forEach(a => [a.serial, a.uin, a.name].forEach(k => k && (idx[String(k).toLowerCase().trim()] ||= a)));
